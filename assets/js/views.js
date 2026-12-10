@@ -35,43 +35,27 @@ import {
 
 const CHEVRON_SVG = `<svg class="pill-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 
-function renderNotePreviewHtml(t, { emptyLabel = 'No updates yet', showTimestamp = true } = {}) {
+function renderNotePreviewHtml(t, { emptyLabel = 'No updates yet' } = {}) {
     const noteText = t.latest_note || t.description || '';
-    const isInitialFallback = !t.latest_note && Boolean(t.description);
-    let metaHtml = '';
-    if (isInitialFallback) {
-        metaHtml = '<span>Initial details</span>';
-    } else if (t.note_count > 0 || (showTimestamp && t.latest_note_formatted)) {
-        metaHtml = `
-            ${t.note_count > 0 ? `<span>${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}</span>` : ''}
-            ${showTimestamp && t.latest_note_formatted ? `<span>&bull; ${escapeHtml(t.latest_note_formatted)}</span>` : ''}
-        `;
-    }
 
     return `
         <div class="note-preview">
             ${
                 noteText
-                    ? `<div class="note-preview__text" title="${escapeHtml(noteText)}">${escapeHtml(noteText)}</div>`
+                    ? `<div class="note-preview__text">${escapeHtml(noteText)}</div>`
                     : `<div class="note-preview__empty">${escapeHtml(emptyLabel)}</div>`
             }
-            ${metaHtml ? `<div class="note-preview__meta">${metaHtml}</div>` : ''}
         </div>
     `;
 }
 
-function renderCardNoteHtml(t, { showMeta = true } = {}) {
+function renderCardNoteHtml(t) {
     const noteText = t.latest_note || t.description || '';
     if (!noteText) return '';
-    const isInitialFallback = !t.latest_note && Boolean(t.description);
-    const metaText = isInitialFallback
-        ? 'Initial details'
-        : `${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}${t.latest_note_formatted ? ` &bull; ${escapeHtml(t.latest_note_formatted)}` : ''}`;
 
     return `
         <div class="task-card__note">
             <div>${escapeHtml(noteText)}</div>
-            ${showMeta ? `<div class="task-card__note-meta">${metaText}</div>` : ''}
         </div>
     `;
 }
