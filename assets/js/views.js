@@ -35,6 +35,47 @@ import {
 
 const CHEVRON_SVG = `<svg class="pill-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 
+function renderNotePreviewHtml(t, { emptyLabel = 'No updates yet', showTimestamp = true } = {}) {
+    const noteText = t.latest_note || t.description || '';
+    const isInitialFallback = !t.latest_note && Boolean(t.description);
+    let metaHtml = '';
+    if (isInitialFallback) {
+        metaHtml = '<span>Initial details</span>';
+    } else if (t.note_count > 0 || (showTimestamp && t.latest_note_formatted)) {
+        metaHtml = `
+            ${t.note_count > 0 ? `<span>${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}</span>` : ''}
+            ${showTimestamp && t.latest_note_formatted ? `<span>&bull; ${escapeHtml(t.latest_note_formatted)}</span>` : ''}
+        `;
+    }
+
+    return `
+        <div class="note-preview">
+            ${
+                noteText
+                    ? `<div class="note-preview__text" title="${escapeHtml(noteText)}">${escapeHtml(noteText)}</div>`
+                    : `<div class="note-preview__empty">${escapeHtml(emptyLabel)}</div>`
+            }
+            ${metaHtml ? `<div class="note-preview__meta">${metaHtml}</div>` : ''}
+        </div>
+    `;
+}
+
+function renderCardNoteHtml(t, { showMeta = true } = {}) {
+    const noteText = t.latest_note || t.description || '';
+    if (!noteText) return '';
+    const isInitialFallback = !t.latest_note && Boolean(t.description);
+    const metaText = isInitialFallback
+        ? 'Initial details'
+        : `${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}${t.latest_note_formatted ? ` &bull; ${escapeHtml(t.latest_note_formatted)}` : ''}`;
+
+    return `
+        <div class="task-card__note">
+            <div>${escapeHtml(noteText)}</div>
+            ${showMeta ? `<div class="task-card__note-meta">${metaText}</div>` : ''}
+        </div>
+    `;
+}
+
 let activeRowMenuCleanup = null;
 
 function closeActiveRowMenu({ restoreFocus = false } = {}) {
@@ -374,17 +415,7 @@ function mountActiveTaskBoard(
                         }
                     </td>
                     <td class="col-notes">
-                        <div class="note-preview">
-                            ${
-                                t.latest_note
-                                    ? `<div class="note-preview__text" title="${escapeHtml(t.latest_note)}">${escapeHtml(t.latest_note)}</div>`
-                                    : `<div class="note-preview__empty">No updates yet</div>`
-                            }
-                            <div class="note-preview__meta">
-                                ${t.note_count > 0 ? `<span>${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}</span>` : ''}
-                                ${t.latest_note_formatted ? `<span>&bull; ${escapeHtml(t.latest_note_formatted)}</span>` : ''}
-                            </div>
-                        </div>
+                        ${renderNotePreviewHtml(t, { emptyLabel: 'No updates yet', showTimestamp: true })}
                     </td>
                     <td class="col-actions">
                         <div class="row-actions">
@@ -420,14 +451,7 @@ function mountActiveTaskBoard(
                         ${t.due_date_formatted ? `<span class="${overdue ? 'due-pill--overdue' : ''}">Due: <strong>${escapeHtml(t.due_date_formatted)}</strong></span>` : ''}
                     </div>
 
-                    ${
-                        t.latest_note
-                            ? `<div class="task-card__note">
-                                <div>${escapeHtml(t.latest_note)}</div>
-                                <div class="task-card__note-meta">${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}${t.latest_note_formatted ? ` &bull; ${escapeHtml(t.latest_note_formatted)}` : ''}</div>
-                               </div>`
-                            : ''
-                    }
+                    ${renderCardNoteHtml(t, { showMeta: true })}
 
                     <div class="task-card__actions">
                         <button type="button" class="btn btn--success btn--sm" data-action="complete" data-id="${t.id}">${ICONS.check}<span>Mark Done</span></button>
@@ -1182,10 +1206,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                         <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(t.completed_month_label || '')}</div>
                     </td>
                     <td class="col-notes">
-                        <div class="note-preview">
-                            ${t.latest_note ? `<div class="note-preview__text">${escapeHtml(t.latest_note)}</div>` : `<div class="note-preview__empty">No notes</div>`}
-                            ${t.note_count > 0 ? `<div class="note-preview__meta">${t.note_count} ${t.note_count === 1 ? 'note' : 'notes'}</div>` : ''}
-                        </div>
+                        ${renderNotePreviewHtml(t, { emptyLabel: 'No notes', showTimestamp: false })}
                     </td>
                     <td class="col-actions">
                         <div class="row-actions">
@@ -1216,7 +1237,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                         <span>Started: <strong>${escapeHtml(t.start_date_formatted || 'Not set')}</strong></span>
                         <span style="color:var(--green-ink);">Completed: <strong>${escapeHtml(t.completed_date_short || '—')}</strong></span>
                     </div>
-                    ${t.latest_note ? `<div class="task-card__note">${escapeHtml(t.latest_note)}</div>` : ''}
+                    ${renderCardNoteHtml(t, { showMeta: false })}
                     <div class="task-card__actions">
                         <button type="button" class="btn btn--secondary btn--sm" data-haction="reopen" data-id="${t.id}">${ICONS.rotateCcw}<span>Reopen</span></button>
                         <button type="button" class="btn btn--ghost btn--sm" data-haction="view" data-id="${t.id}">${ICONS.eye}<span>History</span></button>
