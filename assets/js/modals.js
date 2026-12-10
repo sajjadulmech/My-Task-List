@@ -301,18 +301,19 @@ export function openTaskFormModal({
                 </div>
 
                 <div class="field">
-                    <label class="field__label" for="tf-description">Engineering Scope / Details (Optional)</label>
-                    <textarea class="textarea" id="tf-description" name="description" rows="2" placeholder="Technical parameters, specification limits, or stakeholders...">${escapeHtml(task?.description || '')}</textarea>
+                    <label class="field__label" for="tf-description">Details / Remarks (Optional)</label>
+                    <textarea class="textarea" id="tf-description" name="description" rows="3" placeholder="Technical parameters, current status, or remarks...">${escapeHtml(task?.description || '')}</textarea>
+                    ${
+                        !isEdit
+                            ? `<span class="field__hint">Saved as task details and creates the first timestamped entry in the update log.</span>`
+                            : ''
+                    }
                 </div>
 
                 ${
-                    !isEdit
-                        ? `<div class="field">
-                            <label class="field__label" for="tf-note">Initial Progress Note (Optional)</label>
-                            <textarea class="textarea" id="tf-note" name="initial_note" rows="2" placeholder="Current status note, e.g. Waiting for samples..."></textarea>
-                            <span class="field__hint">Creates the first timestamped entry in the task's update log.</span>
-                           </div>`
-                        : `<div class="alert alert--info">To add new progress updates without overwriting earlier notes, use <strong>+ Note</strong> or <strong>View Details</strong>.</div>`
+                    isEdit
+                        ? `<div class="alert alert--info">To add new progress updates without overwriting earlier notes, use <strong>+ Note</strong> or <strong>View Details</strong>.</div>`
+                        : ''
                 }
             </div>
             <div class="modal__footer">
@@ -343,20 +344,21 @@ export function openTaskFormModal({
                 e.preventDefault();
                 errBox.classList.add('hidden');
                 const fd = new FormData(form);
+                const detailsValue = fd.get('description') || '';
                 const payload = {
                     title: fd.get('title') || '',
                     priority: fd.get('priority') || 'Regular',
                     category_id: fd.get('category_id') || null,
                     start_date: fd.get('start_date') || '',
                     due_date: fd.get('due_date') || '',
-                    description: fd.get('description') || '',
+                    description: detailsValue,
                 };
 
                 if (!isCompleted && fd.has('status')) {
                     payload.status = fd.get('status');
                 }
                 if (!isEdit) {
-                    payload.initial_note = fd.get('initial_note') || '';
+                    payload.initial_note = detailsValue;
                 } else {
                     payload.id = task.id;
                 }
@@ -743,7 +745,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
                         ${
                             t.description
                                 ? `<div>
-                                    <div class="detail-meta-item__label" style="margin-bottom:5px;">Scope / Description</div>
+                                    <div class="detail-meta-item__label" style="margin-bottom:5px;">Details / Remarks</div>
                                     <div class="note-entry__text" style="color:var(--ink-secondary);">${escapeHtml(t.description)}</div>
                                    </div>`
                                 : ''
