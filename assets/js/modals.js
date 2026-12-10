@@ -3,7 +3,7 @@
  * Task Detail/Notes Slide-Over Drawer, and Confirmation Dialogs.
  */
 
-import { apiRequest, resetLocalWorkspace } from './api.js';
+import { apiRequest, clearRememberedLogin, getRememberedLogin, resetLocalWorkspace } from './api.js';
 import {
     escapeHtml,
     ICONS,
@@ -107,7 +107,7 @@ export function renderAuthScreen({ needsSetup, settings, onAuthenticated, onRese
                             <button type="button" class="password-toggle" data-toggle-pass="setup-confirm" aria-label="Show confirm password">${ICONS.eye}</button>
                         </div>
                     </div>
-                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-secondary);cursor:pointer;">
+                    <label class="auth-checkbox" for="setup-load-sample">
                         <input type="checkbox" id="setup-load-sample" name="load_sample" value="1">
                         <span>Preload sample engineering &amp; process tasks</span>
                     </label>
@@ -116,6 +116,7 @@ export function renderAuthScreen({ needsSetup, settings, onAuthenticated, onRese
             </section>
         `;
     } else {
+        const remembered = getRememberedLogin();
         container.innerHTML = `
             <section class="auth-card">
                 <div class="brand-mark brand-mark--lg" aria-hidden="true">
@@ -127,15 +128,19 @@ export function renderAuthScreen({ needsSetup, settings, onAuthenticated, onRese
                 <form id="login-form" class="auth-form" novalidate>
                     <div class="field">
                         <label class="field__label" for="login-username">Username<span class="field__required">*</span></label>
-                        <input class="input" id="login-username" name="username" type="text" autocomplete="username" placeholder="SajjadME13" required autofocus>
+                        <input class="input" id="login-username" name="username" type="text" autocomplete="username" placeholder="SajjadME13" value="${escapeHtml(remembered?.username || '')}" required autofocus>
                     </div>
                     <div class="field">
                         <label class="field__label" for="login-password">Password<span class="field__required">*</span></label>
                         <div class="password-wrap">
-                            <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+                            <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" value="${escapeHtml(remembered?.password || '')}" required>
                             <button type="button" class="password-toggle" data-toggle-pass="login-password" aria-label="Show password">${ICONS.eye}</button>
                         </div>
                     </div>
+                    <label class="auth-checkbox" for="login-remember">
+                        <input type="checkbox" id="login-remember" name="remember_password" value="1" ${remembered ? 'checked' : ''}>
+                        <span>Remember password</span>
+                    </label>
                     <button id="login-submit-btn" type="submit" class="btn btn--primary btn--full">Sign In</button>
                     <button id="reset-workspace-btn" type="button" class="btn btn--ghost btn--xs" style="align-self:center;margin-top:4px;color:var(--ink-muted);">Reset local browser workspace</button>
                 </form>
@@ -163,6 +168,12 @@ export function renderAuthScreen({ needsSetup, settings, onAuthenticated, onRese
         }
     });
 
+    container.querySelector('#login-remember')?.addEventListener('change', (e) => {
+        if (!e.target.checked) {
+            clearRememberedLogin();
+        }
+    });
+
     const errBox = container.querySelector('#auth-error');
     const showError = (msg) => {
         errBox.textContent = msg;
@@ -177,6 +188,8 @@ export function renderAuthScreen({ needsSetup, settings, onAuthenticated, onRese
         const payload = Object.fromEntries(fd.entries());
         if (needsSetup) {
             payload.load_sample = Boolean(form.querySelector('#setup-load-sample')?.checked);
+        } else {
+            payload.remember_password = Boolean(form.querySelector('#login-remember')?.checked);
         }
         const submitBtn = form.querySelector('button[type="submit"]');
         const prevText = submitBtn.textContent;

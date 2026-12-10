@@ -3,7 +3,7 @@
  * Uses relative paths so it works identically on root domains and project subpaths.
  */
 
-const CACHE_NAME = 'ptl-static-v2.2.0';
+const CACHE_NAME = 'ptl-static-v2.2.1';
 
 const PRECACHE_URLS = [
     './',

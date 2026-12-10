@@ -8,6 +8,7 @@ import { PRIORITY_LEVELS, PRIORITY_META, normalizePriorityValue } from './utils.
 
 const DB_STORAGE_KEY = 'ptl_workspace_v1';
 const SESSION_STORAGE_KEY = 'ptl_session_v1';
+const REMEMBER_LOGIN_KEY = 'ptl_remembered_login_v1';
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
 
 const DEFAULT_SETTINGS = {
@@ -268,6 +269,60 @@ function setSessionUserId(userId) {
     } else {
         localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ userId, loggedInAt: nowIso() }));
     }
+}
+
+function encodeStoredValue(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin);
+}
+
+function decodeStoredValue(encoded) {
+    const bin = atob(encoded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+}
+
+export function getRememberedLogin() {
+    try {
+        const raw = localStorage.getItem(REMEMBER_LOGIN_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(decodeStoredValue(raw));
+        if (
+            parsed &&
+            typeof parsed.username === 'string' &&
+            typeof parsed.password === 'string' &&
+            parsed.username.length > 0
+        ) {
+            return { username: parsed.username, password: parsed.password };
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+function setRememberedLogin(username, password) {
+    if (!username || !password) {
+        localStorage.removeItem(REMEMBER_LOGIN_KEY);
+        return;
+    }
+    try {
+        const encoded = encodeStoredValue(JSON.stringify({ username, password }));
+        localStorage.setItem(REMEMBER_LOGIN_KEY, encoded);
+    } catch {
+        // Ignore storage errors for optional remembered credentials
+    }
+}
+
+export function clearRememberedLogin() {
+    localStorage.removeItem(REMEMBER_LOGIN_KEY);
 }
 
 function cleanText(value, maxLength = 5000, multiline = false) {
@@ -1062,6 +1117,7 @@ export function resetLocalWorkspace() {
     invalidateDbCache();
     localStorage.removeItem(DB_STORAGE_KEY);
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    localStorage.removeItem(REMEMBER_LOGIN_KEY);
     return { ok: true };
 }
 
@@ -1148,6 +1204,11 @@ async function handleAuth(action, method, body) {
         user.last_login_at = nowIso();
         saveDb(db);
         setSessionUserId(user.id);
+        if (body.remember_password) {
+            setRememberedLogin(user.username, password);
+        } else {
+            clearRememberedLogin();
+        }
         return {
             ok: true,
             message: 'Signed in successfully.',
@@ -1179,6 +1240,9 @@ async function handleAuth(action, method, body) {
         }
         user.password_hash = await hashPassword(newPassword);
         saveDb(db);
+        if (getRememberedLogin()) {
+            setRememberedLogin(user.username, newPassword);
+        }
         return { ok: true, message: 'Password updated successfully.' };
     }
 

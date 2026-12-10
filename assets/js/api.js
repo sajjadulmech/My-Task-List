@@ -5,15 +5,24 @@
 
 import {
     buildCsvExportData,
+    clearRememberedLogin,
     exportWorkspaceBackupJson,
     getBootstrapState,
+    getRememberedLogin,
     handleLocalApi,
     importWorkspaceBackupJson,
     invalidateDbCache,
     resetLocalWorkspace,
 } from './localBackend.js';
 
-export { getBootstrapState, importWorkspaceBackupJson, invalidateDbCache, resetLocalWorkspace };
+export {
+    clearRememberedLogin,
+    getBootstrapState,
+    getRememberedLogin,
+    importWorkspaceBackupJson,
+    invalidateDbCache,
+    resetLocalWorkspace,
+};
 
 export function getBasePath() {
     return '';

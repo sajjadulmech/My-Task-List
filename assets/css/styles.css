@@ -443,6 +443,25 @@ input[type="file"].input {
     gap: 16px;
 }
 
+.auth-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    user-select: none;
+    align-self: flex-start;
+}
+
+.auth-checkbox input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent-primary);
+    cursor: pointer;
+}
+
 .setup-steps-list {
     margin: 16px 0 20px;
     padding-left: 18px;
