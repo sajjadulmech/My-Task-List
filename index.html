@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#F0FAF9">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Personal engineering, manufacturing, and process improvement task tracker with monthly completion archiving, timestamped progress notes, and CSV/JSON backups.">
+    <title>My Process Task List — Personal Task Management</title>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="64x64" href="./assets/img/favicon.png?v=1">
+    <link rel="shortcut icon" href="./assets/img/favicon.png?v=1">
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/img/apple-touch-icon.png?v=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/css/theme.css?v=1.0.0">
+    <link rel="stylesheet" href="./assets/css/styles.css?v=2.2.0">
+    <link rel="modulepreload" href="./assets/js/app.js?v=2.2.0">
+    <link rel="modulepreload" href="./assets/js/api.js">
+    <link rel="modulepreload" href="./assets/js/localBackend.js">
+    <link rel="modulepreload" href="./assets/js/utils.js">
+    <link rel="modulepreload" href="./assets/js/charts.js">
+    <link rel="modulepreload" href="./assets/js/modals.js">
+    <link rel="modulepreload" href="./assets/js/views.js">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <!-- Authentication / First-Run Setup Gate -->
+    <div id="auth-screen" class="auth-shell hidden"></div>
+
+    <!-- Main Authenticated Application Shell -->
+    <div id="app-shell" class="app-shell hidden">
+        <!-- Mobile Header Bar -->
+        <header class="mobile-topbar">
+            <button id="mobile-nav-toggle" type="button" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-sidebar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div class="mobile-topbar__brand">
+                <img src="./assets/img/logo.png" alt="" class="brand-mark brand-mark--sm" width="28" height="28" aria-hidden="true">
+                <span id="mobile-brand-title" class="mobile-topbar__title">My Process Task List</span>
+            </div>
+            <button id="mobile-add-task-btn" type="button" class="btn btn--primary btn--sm" aria-label="Add new task">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>New</span>
+            </button>
+        </header>
+
+        <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+        <!-- Sidebar Navigation -->
+        <aside id="app-sidebar" class="sidebar" aria-label="Workspace Navigation">
+            <div class="sidebar__header">
+                <div class="brand-lockup">
+                    <div class="brand-mark" aria-hidden="true">
+                        <img src="./assets/img/logo.png" alt="" width="36" height="36">
+                    </div>
+                    <div class="brand-copy">
+                        <div id="sidebar-app-title" class="brand-copy__title">My Process Task List</div>
+                        <div id="sidebar-app-subtitle" class="brand-copy__subtitle">Engineering Tracker</div>
+                    </div>
+                </div>
+                <div class="sidebar__header-actions">
+                    <button id="sidebar-collapse-btn" type="button" class="icon-btn sidebar__collapse-btn" aria-label="Minimize side menu" aria-expanded="true" title="Minimize side menu">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 15 12 12 15 9"/></svg>
+                    </button>
+                    <button id="sidebar-close-btn" type="button" class="icon-btn sidebar__close" aria-label="Close navigation menu">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <nav class="sidebar__nav" aria-label="Primary sections">
+                <button type="button" class="nav-item" data-route="dashboard" title="Dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                    <span class="nav-item__label">Dashboard</span>
+                </button>
+
+                <button type="button" class="nav-item" data-route="active" title="Active Tasks">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+                    <span class="nav-item__label">Active Tasks</span>
+                    <span id="nav-badge-active" class="nav-badge">0</span>
+                </button>
+
+                <button type="button" class="nav-item" data-route="on-hold" title="On Hold Tasks">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></svg>
+                    <span class="nav-item__label">On Hold Tasks</span>
+                    <span id="nav-badge-on-hold" class="nav-badge nav-badge--hold">0</span>
+                </button>
+
+                <button type="button" class="nav-item" data-route="history" title="Completed History">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+                    <span class="nav-item__label">Completed History</span>
+                    <span id="nav-badge-completed" class="nav-badge nav-badge--neutral">0</span>
+                </button>
+
+                <button type="button" class="nav-item" data-route="reports" title="Reports / Statistics">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    <span class="nav-item__label">Reports / Statistics</span>
+                </button>
+
+                <button type="button" class="nav-item" data-route="settings" title="Settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    <span class="nav-item__label">Settings</span>
+                </button>
+            </nav>
+
+            <div class="sidebar__footer">
+                <div class="user-card">
+                    <div id="user-avatar" class="user-card__avatar" aria-hidden="true">U</div>
+                    <div class="user-card__meta">
+                        <div id="user-display-name" class="user-card__name">User</div>
+                        <div id="user-timezone-pill" class="user-card__sub">Asia/Dhaka</div>
+                    </div>
+                </div>
+                <button id="sign-out-btn" type="button" class="btn btn--ghost btn--sm btn--full" title="Sign Out">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <span>Sign Out</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Workspace -->
+        <main id="main-content" class="main-workspace" tabindex="-1"></main>
+    </div>
+
+    <!-- Modal & Drawer Layers -->
+    <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
+    <div id="drawer-root" class="drawer-root hidden" aria-hidden="true"></div>
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <noscript>
+        <div class="auth-shell">
+            <div class="auth-card">
+                <h1 class="auth-title">JavaScript Required</h1>
+                <p class="auth-subtitle">My Process Task List runs locally in your browser and requires JavaScript to be enabled.</p>
+            </div>
+        </div>
+    </noscript>
+
+    <script type="module" src="./assets/js/app.js?v=2.2.0"></script>
+</body>
+</html>

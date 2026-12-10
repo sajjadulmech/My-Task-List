@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Calm Teal Design System — Centralized Color & Theme Tokens
+   ========================================================================== */
+
+:root {
+    /* Core Calm Teal Palette */
+    --teal-deep: #004C4A;        /* Sidebar background */
+    --teal-primary: #009B91;     /* Primary buttons & brand accent */
+    --teal-dark: #007F78;        /* Button hover & accessible accent ink */
+    --teal-active: #087F78;      /* Active navigation highlight */
+    --mint-pale: #F0FAF9;        /* Main workspace background */
+    --white-pure: #FFFFFF;       /* Card & panel background */
+    --aqua-light: #C9EFEB;       /* Secondary accent & subtle highlights */
+    --navy-dark: #172B36;        /* Primary text */
+    --slate-muted: #647782;      /* Secondary text */
+    --blue-grey-border: #DCE9E8; /* Primary hairline border */
+
+    /* Semantic Status & Priority Indicators */
+    --indicator-success: #16A36A;
+    --indicator-warning: #E6A23C;
+    --indicator-danger: #DC5B5B;
+
+    /* Surface & Border Tokens */
+    --bg-canvas: var(--mint-pale);
+    --bg-surface: var(--white-pure);
+    --bg-surface-tinted: #F7FCFB;
+    --bg-subtle: #E8F4F3;
+    --bg-hover: #F4FBF9;
+    --border-hairline: var(--blue-grey-border);
+    --border-subtle: var(--blue-grey-border);
+    --border-strong: #C2D6D4;
+
+    /* Typography & Ink Hierarchy */
+    --ink-primary: var(--navy-dark);
+    --ink-secondary: #344B57;
+    --ink-muted: var(--slate-muted);
+    --ink-subtle: #889BA5;
+
+    /* Primary Interactive & Accent Tokens */
+    --accent-primary: var(--teal-primary);
+    --accent-primary-hover: var(--teal-dark);
+    --accent-primary-active: #006B65;
+    --accent-ink: var(--teal-dark);
+    --accent-ink-strong: #006660;
+    --accent-primary-soft: var(--aqua-light);
+    --accent-primary-tint: #E4F6F4;
+    --accent-primary-border: #8FD6CE;
+    --focus-ring: var(--teal-primary);
+    --focus-ring-shadow: rgba(0, 155, 145, 0.16);
+
+    /* Sidebar Tokens */
+    --sidebar-bg: var(--teal-deep);
+    --sidebar-active-bg: var(--teal-active);
+    --sidebar-hover-bg: rgba(255, 255, 255, 0.09);
+    --sidebar-border: rgba(201, 239, 235, 0.15);
+    --sidebar-ink: #FFFFFF;
+    --sidebar-ink-muted: #D5EFEA;
+    --sidebar-ink-subtle: #A7D4CE;
+    --sidebar-badge-bg: rgba(201, 239, 235, 0.18);
+    --sidebar-badge-ink: #FFFFFF;
+    --sidebar-badge-active-bg: rgba(255, 255, 255, 0.22);
+    --sidebar-badge-hold-bg: rgba(230, 162, 60, 0.24);
+    --sidebar-badge-hold-ink: #FCE6C0;
+
+    /* Semantic: Success (Completed / Positive) */
+    --green-ink: #117A50;
+    --green-bg: #E6F7F0;
+    --green-border: #9BE0C4;
+    --green-solid: var(--indicator-success);
+    --green-solid-hover: #128758;
+
+    /* Semantic: Warning (High Priority / Caution) */
+    --amber-ink: #945D0A;
+    --amber-bg: #FDF4E3;
+    --amber-row-tint: #FDF6E8;
+    --amber-border: #F4D297;
+    --amber-dot: var(--indicator-warning);
+
+    /* Semantic: Calm Steel Blue (Regular Priority) */
+    --blue-ink: #1E5F8A;
+    --blue-bg: #EBF4FA;
+    --blue-border: #B6D5EA;
+    --blue-dot: #3B82A6;
+
+    /* Semantic: In Progress (Restrained Aqua-Teal) */
+    --progress-ink: #006B65;
+    --progress-bg: #E3F6F4;
+    --progress-border: #98DBD3;
+    --progress-dot: var(--teal-active);
+
+    /* Semantic: Neutral Grey (Not Started / Low) */
+    --grey-ink: #344B57;
+    --grey-bg: #EEF5F4;
+    --grey-border: #CBDAD9;
+
+    /* Semantic: On Hold (Cool Muted Slate) */
+    --hold-ink: #445964;
+    --hold-bg: #E3ECEB;
+    --hold-border: #B9CCCC;
+
+    /* Semantic: Destructive (Highest Priority / Delete / Errors) */
+    --danger-ink: #A83232;
+    --danger-bg: #FDF0F0;
+    --danger-border: #F2BEBE;
+    --danger-solid: var(--indicator-danger);
+    --danger-solid-hover: #C24444;
+
+    /* Toast Notification Surfaces */
+    --toast-info-bg: var(--teal-deep);
+    --toast-success-bg: #117A50;
+    --toast-error-bg: #B03A3A;
+
+    /* Chart Tokens */
+    --chart-grid: var(--blue-grey-border);
+    --chart-axis-text: var(--slate-muted);
+    --chart-bar-active: var(--indicator-success);
+    --chart-bar-empty: var(--blue-grey-border);
+    --chart-bar-label: #117A50;
+    --chart-line: var(--teal-primary);
+    --chart-dot-fill: var(--white-pure);
+
+    /* Overlays & Restrained Elevation */
+    --overlay-backdrop: rgba(23, 43, 54, 0.45);
+    --overlay-modal: rgba(23, 43, 54, 0.5);
+    --shadow-xs: 0 1px 2px rgba(23, 43, 54, 0.04);
+    --shadow-sm: 0 1px 3px rgba(23, 43, 54, 0.06), 0 1px 2px rgba(23, 43, 54, 0.03);
+    --shadow-md: 0 10px 24px -6px rgba(23, 43, 54, 0.09), 0 4px 10px -2px rgba(23, 43, 54, 0.04);
+    --shadow-lg: 0 20px 36px -12px rgba(23, 43, 54, 0.14);
+
+    /* Geometry & Typography */
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-full: 9999px;
+
+    --sidebar-width: 276px;
+    --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
