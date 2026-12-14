@@ -3,14 +3,14 @@
  * Uses relative paths so it works identically on root domains and project subpaths.
  */
 
-const CACHE_NAME = 'ptl-static-v2.3.1';
+const CACHE_NAME = 'ptl-static-v2.3.2';
 
 const PRECACHE_URLS = [
     './',
     './index.html',
     './manifest.webmanifest',
-    './assets/css/theme.css?v=1.0.0',
-    './assets/css/styles.css?v=2.3.1',
+    './assets/css/theme.css?v=1.0.1',
+    './assets/css/styles.css?v=2.3.2',
     './assets/js/app.js?v=2.3.1',
     './assets/js/api.js',
     './assets/js/localBackend.js',
