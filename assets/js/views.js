@@ -16,6 +16,7 @@ import {
     openReopenConfirmModal,
     openTaskDetailDrawer,
     openTaskFormModal,
+    wireSubtaskPanelEvents,
 } from './modals.js';
 import {
     debounce,
@@ -31,7 +32,12 @@ import {
     showToast,
     statusBadgeHtml,
     statusSelectClass,
+    subtaskPanelHtml,
+    subtaskToggleBtnHtml,
 } from './utils.js';
+
+const expandedSubtaskTaskIds = new Set();
+const editingSubtaskByTask = new Map();
 
 const CHEVRON_SVG = `<svg class="pill-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 
@@ -376,18 +382,17 @@ function mountActiveTaskBoard(
         const desktopRows = tasks
             .map((t) => {
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
+                const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
                 return `
-                <tr class="${priorityRowClass(t.priority)}" data-task-id="${t.id}">
+                <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}" data-task-id="${t.id}">
                     <td class="col-task-name">
                         <button type="button" class="task-title-btn" data-action="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
-                        ${
-                            t.category_name || t.due_date_formatted
-                                ? `<div class="task-submeta">
-                                    ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
-                                    ${t.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(t.due_date_formatted)}</span>` : ''}
-                                   </div>`
-                                : ''
-                        }
+                        <div class="task-submeta">
+                            ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
+                            ${t.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(t.due_date_formatted)}</span>` : ''}
+                            ${subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: true })}
+                        </div>
                     </td>
                     <td class="col-priority">${inlinePriorityControlHtml(t)}</td>
                     <td class="col-status">${inlineStatusControlHtml(t)}</td>
@@ -409,13 +414,22 @@ function mountActiveTaskBoard(
                             <button type="button" class="icon-btn row-more-btn" data-action="more" data-id="${t.id}" title="Mark as Done or Delete" aria-label="More actions for ${escapeHtml(t.title)}" aria-haspopup="menu" aria-expanded="false">${ICONS.moreVertical}</button>
                         </div>
                     </td>
-                </tr>`;
+                </tr>
+                ${
+                    isExpanded
+                        ? `<tr class="subtask-drawer-row ${priorityRowClass(t.priority)}" data-subtask-row-for="${t.id}">
+                            <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: true })}</td>
+                           </tr>`
+                        : ''
+                }`;
             })
             .join('');
 
         const mobileCards = tasks
             .map((t) => {
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
+                const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
                 return `
                 <article class="task-card ${priorityRowClass(t.priority)}" data-task-id="${t.id}">
                     <div class="task-card__top">
@@ -436,6 +450,12 @@ function mountActiveTaskBoard(
                     </div>
 
                     ${renderCardNoteHtml(t, { showMeta: true })}
+
+                    <div class="task-card__submeta">
+                        ${subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: true })}
+                    </div>
+
+                    ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: true }) : ''}
 
                     <div class="task-card__actions">
                         <button type="button" class="btn btn--success btn--sm" data-action="complete" data-id="${t.id}">${ICONS.check}<span>Mark Done</span></button>
@@ -470,6 +490,32 @@ function mountActiveTaskBoard(
         `;
 
         const taskMap = new Map(tasks.map((t) => [String(t.id), t]));
+
+        // Sub-task dropdown toggle buttons
+        resultsEl.querySelectorAll('[data-subtask-toggle]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const taskId = Number(btn.getAttribute('data-subtask-toggle'));
+                if (!taskId) return;
+                const task = taskMap.get(String(taskId));
+                if (expandedSubtaskTaskIds.has(taskId)) {
+                    expandedSubtaskTaskIds.delete(taskId);
+                    editingSubtaskByTask.delete(String(taskId));
+                    renderRows(tasks);
+                } else {
+                    expandedSubtaskTaskIds.add(taskId);
+                    renderRows(tasks);
+                    if (task && (task.subtask_count || 0) === 0) {
+                        resultsEl.querySelector(`[data-subtask-add-form="${taskId}"] .subtask-quick-add__title`)?.focus();
+                    }
+                }
+            });
+        });
+
+        wireSubtaskPanelEvents(resultsEl, {
+            editingSubtaskByTask,
+            onMutated: onRefreshAll,
+            onUiUpdate: () => renderRows(tasks),
+        });
 
         // Inline priority change
         resultsEl.querySelectorAll('[data-inline-priority]').forEach((sel) => {
@@ -1172,114 +1218,142 @@ export async function renderHistoryView(mainEl, state, handlers) {
                 return;
             }
 
-            const desktopRows = tasks
-                .map(
-                    (t) => `
-                <tr class="${priorityRowClass(t.priority)}">
-                    <td class="col-task-name">
-                        <button type="button" class="task-title-btn" data-haction="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
-                        <div class="task-submeta">
-                            ${statusBadgeHtml('Completed')}
+            const renderHistoryResults = () => {
+                const tz = state.settings?.app_timezone || 'Asia/Dhaka';
+                const desktopRows = tasks
+                    .map((t) => {
+                        const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                        const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
+                        return `
+                    <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}">
+                        <td class="col-task-name">
+                            <button type="button" class="task-title-btn" data-haction="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
+                            <div class="task-submeta">
+                                ${statusBadgeHtml('Completed')}
+                                ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
+                                ${toggleBtn}
+                            </div>
+                        </td>
+                        <td class="col-priority">${priorityBadgeHtml(t.priority)}</td>
+                        <td class="col-date">${t.start_date_formatted ? `<span class="date-text">${escapeHtml(t.start_date_formatted)}</span>` : `<span class="date-text date-text--empty">Not set</span>`}</td>
+                        <td class="col-date">
+                            <div class="date-text" style="color:var(--green-ink);font-weight:600;">${escapeHtml(t.completed_date_short || '—')}</div>
+                            <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(t.completed_month_label || '')}</div>
+                        </td>
+                        <td class="col-notes">
+                            ${renderNotePreviewHtml(t, { emptyLabel: 'No notes', showTimestamp: false })}
+                        </td>
+                        <td class="col-actions">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn--secondary btn--xs" data-haction="reopen" data-id="${t.id}" title="Reopen to Active Tasks">${ICONS.rotateCcw}<span>Reopen</span></button>
+                                <button type="button" class="icon-btn" data-haction="view" data-id="${t.id}" title="View Full History" aria-label="View details for ${escapeHtml(t.title)}">${ICONS.eye}</button>
+                                <button type="button" class="icon-btn icon-btn--danger" data-haction="delete" data-id="${t.id}" title="Delete Permanently" aria-label="Delete ${escapeHtml(t.title)}">${ICONS.trash}</button>
+                            </div>
+                        </td>
+                    </tr>
+                    ${
+                        isExpanded && (t.subtask_count || 0) > 0
+                            ? `<tr class="subtask-drawer-row ${priorityRowClass(t.priority)}" data-subtask-row-for="${t.id}">
+                                <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: true, showHeader: true })}</td>
+                               </tr>`
+                            : ''
+                    }`;
+                    })
+                    .join('');
+
+                const mobileCards = tasks
+                    .map((t) => {
+                        const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                        const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
+                        return `
+                    <article class="task-card ${priorityRowClass(t.priority)}">
+                        <div class="task-card__top">
+                            <div class="task-card__badges">
+                                ${priorityBadgeHtml(t.priority)}
+                                ${statusBadgeHtml('Completed')}
+                            </div>
                             ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
                         </div>
-                    </td>
-                    <td class="col-priority">${priorityBadgeHtml(t.priority)}</td>
-                    <td class="col-date">${t.start_date_formatted ? `<span class="date-text">${escapeHtml(t.start_date_formatted)}</span>` : `<span class="date-text date-text--empty">Not set</span>`}</td>
-                    <td class="col-date">
-                        <div class="date-text" style="color:var(--green-ink);font-weight:600;">${escapeHtml(t.completed_date_short || '—')}</div>
-                        <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(t.completed_month_label || '')}</div>
-                    </td>
-                    <td class="col-notes">
-                        ${renderNotePreviewHtml(t, { emptyLabel: 'No notes', showTimestamp: false })}
-                    </td>
-                    <td class="col-actions">
-                        <div class="row-actions">
-                            <button type="button" class="btn btn--secondary btn--xs" data-haction="reopen" data-id="${t.id}" title="Reopen to Active Tasks">${ICONS.rotateCcw}<span>Reopen</span></button>
-                            <button type="button" class="icon-btn" data-haction="view" data-id="${t.id}" title="View Full History" aria-label="View details for ${escapeHtml(t.title)}">${ICONS.eye}</button>
-                            <button type="button" class="icon-btn icon-btn--danger" data-haction="delete" data-id="${t.id}" title="Delete Permanently" aria-label="Delete ${escapeHtml(t.title)}">${ICONS.trash}</button>
+                        <h3 class="task-card__title">
+                            <button type="button" class="task-title-btn" style="font-size:15px;" data-haction="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
+                        </h3>
+                        <div class="task-card__dates">
+                            <span>Started: <strong>${escapeHtml(t.start_date_formatted || 'Not set')}</strong></span>
+                            <span style="color:var(--green-ink);">Completed: <strong>${escapeHtml(t.completed_date_short || '—')}</strong></span>
                         </div>
-                    </td>
-                </tr>`
-                )
-                .join('');
-
-            const mobileCards = tasks
-                .map(
-                    (t) => `
-                <article class="task-card ${priorityRowClass(t.priority)}">
-                    <div class="task-card__top">
-                        <div class="task-card__badges">
-                            ${priorityBadgeHtml(t.priority)}
-                            ${statusBadgeHtml('Completed')}
+                        ${renderCardNoteHtml(t, { showMeta: false })}
+                        ${toggleBtn ? `<div class="task-card__submeta">${toggleBtn}</div>` : ''}
+                        ${isExpanded && (t.subtask_count || 0) > 0 ? subtaskPanelHtml(t, { tz, readOnly: true, showHeader: true }) : ''}
+                        <div class="task-card__actions">
+                            <button type="button" class="btn btn--secondary btn--sm" data-haction="reopen" data-id="${t.id}">${ICONS.rotateCcw}<span>Reopen</span></button>
+                            <button type="button" class="btn btn--ghost btn--sm" data-haction="view" data-id="${t.id}">${ICONS.eye}<span>History</span></button>
+                            <div class="task-card__actions-row">
+                                <button type="button" class="btn btn--danger-outline btn--sm" data-haction="delete" data-id="${t.id}">${ICONS.trash}<span>Delete Permanently</span></button>
+                            </div>
                         </div>
-                        ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
-                    </div>
-                    <h3 class="task-card__title">
-                        <button type="button" class="task-title-btn" style="font-size:15px;" data-haction="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
-                    </h3>
-                    <div class="task-card__dates">
-                        <span>Started: <strong>${escapeHtml(t.start_date_formatted || 'Not set')}</strong></span>
-                        <span style="color:var(--green-ink);">Completed: <strong>${escapeHtml(t.completed_date_short || '—')}</strong></span>
-                    </div>
-                    ${renderCardNoteHtml(t, { showMeta: false })}
-                    <div class="task-card__actions">
-                        <button type="button" class="btn btn--secondary btn--sm" data-haction="reopen" data-id="${t.id}">${ICONS.rotateCcw}<span>Reopen</span></button>
-                        <button type="button" class="btn btn--ghost btn--sm" data-haction="view" data-id="${t.id}">${ICONS.eye}<span>History</span></button>
-                        <div class="task-card__actions-row">
-                            <button type="button" class="btn btn--danger-outline btn--sm" data-haction="delete" data-id="${t.id}">${ICONS.trash}<span>Delete Permanently</span></button>
-                        </div>
-                    </div>
-                </article>`
-                )
-                .join('');
+                    </article>`;
+                    })
+                    .join('');
 
-            resultsEl.innerHTML = `
-                <div class="task-table-wrap">
-                    <table class="task-table">
-                        <thead>
-                            <tr>
-                                <th>Task Name</th>
-                                <th>Priority</th>
-                                <th>Start Date</th>
-                                <th>Completed Date</th>
-                                <th>Notes / Latest Update</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>${desktopRows}</tbody>
-                    </table>
-                </div>
-                <div class="task-cards-list">${mobileCards}</div>
-            `;
+                resultsEl.innerHTML = `
+                    <div class="task-table-wrap">
+                        <table class="task-table">
+                            <thead>
+                                <tr>
+                                    <th>Task Name</th>
+                                    <th>Priority</th>
+                                    <th>Start Date</th>
+                                    <th>Completed Date</th>
+                                    <th>Notes / Latest Update</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>${desktopRows}</tbody>
+                        </table>
+                    </div>
+                    <div class="task-cards-list">${mobileCards}</div>
+                `;
 
-            const taskMap = new Map(tasks.map((t) => [String(t.id), t]));
-            resultsEl.querySelectorAll('[data-haction]').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const act = btn.getAttribute('data-haction');
-                    const task = taskMap.get(String(btn.getAttribute('data-id')));
-                    if (!task) return;
-
-                    if (act === 'view') {
-                        openTaskDetailDrawer({
-                            taskId: task.id,
-                            currentMonthLabel: state.kpis?.current_month_label,
-                            categories: state.categories,
-                            timezone: state.settings.app_timezone,
-                            onChanged: handlers.refreshAll,
-                        });
-                    } else if (act === 'reopen') {
-                        openReopenConfirmModal({
-                            task,
-                            onConfirmed: handlers.refreshAll,
-                        });
-                    } else if (act === 'delete') {
-                        openDeleteConfirmModal({
-                            task,
-                            onDeleted: handlers.refreshAll,
-                        });
-                    }
+                resultsEl.querySelectorAll('[data-subtask-toggle]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const taskId = Number(btn.getAttribute('data-subtask-toggle'));
+                        if (!taskId) return;
+                        if (expandedSubtaskTaskIds.has(taskId)) expandedSubtaskTaskIds.delete(taskId);
+                        else expandedSubtaskTaskIds.add(taskId);
+                        renderHistoryResults();
+                    });
                 });
-            });
+
+                const taskMap = new Map(tasks.map((t) => [String(t.id), t]));
+                resultsEl.querySelectorAll('[data-haction]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const act = btn.getAttribute('data-haction');
+                        const task = taskMap.get(String(btn.getAttribute('data-id')));
+                        if (!task) return;
+
+                        if (act === 'view') {
+                            openTaskDetailDrawer({
+                                taskId: task.id,
+                                currentMonthLabel: state.kpis?.current_month_label,
+                                categories: state.categories,
+                                timezone: state.settings.app_timezone,
+                                onChanged: handlers.refreshAll,
+                            });
+                        } else if (act === 'reopen') {
+                            openReopenConfirmModal({
+                                task,
+                                onConfirmed: handlers.refreshAll,
+                            });
+                        } else if (act === 'delete') {
+                            openDeleteConfirmModal({
+                                task,
+                                onDeleted: handlers.refreshAll,
+                            });
+                        }
+                    });
+                });
+            };
+            renderHistoryResults();
         } catch (err) {
             shellEl.innerHTML = `<div class="alert alert--danger">${escapeHtml(err.message)}</div>`;
         }

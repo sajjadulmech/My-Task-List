@@ -12,9 +12,153 @@ import {
     PRIORITY_LEVELS,
     PRIORITY_META,
     statusBadgeHtml,
+    subtaskPanelHtml,
     todayYmd,
     showToast,
 } from './utils.js';
+
+export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, onMutated, onUiUpdate }) {
+    container.querySelectorAll('[data-subtask-check]').forEach((chk) => {
+        chk.addEventListener('change', async () => {
+            const subId = Number(chk.getAttribute('data-subtask-check'));
+            if (!subId) return;
+            const nextDone = chk.checked;
+            chk.disabled = true;
+            try {
+                await apiRequest('api/subtasks.php', {
+                    method: 'PUT',
+                    body: { id: subId, done: nextDone },
+                });
+                showToast(nextDone ? 'Sub-task marked done.' : 'Sub-task reopened.', 'success');
+                if (onMutated) await onMutated();
+            } catch (err) {
+                showToast(err.message, 'error');
+                chk.checked = !nextDone;
+                chk.disabled = false;
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-opts-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const form = btn.closest('[data-subtask-add-form]');
+            const extras = form?.querySelector('.subtask-quick-add__extras');
+            if (!extras) return;
+            const nowHidden = extras.classList.toggle('hidden');
+            btn.setAttribute('aria-expanded', String(!nowHidden));
+            if (!nowHidden) {
+                extras.querySelector('input[name="note"]')?.focus();
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-add-form]').forEach((form) => {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const taskId = Number(form.getAttribute('data-subtask-add-form'));
+            const titleEl = form.querySelector('input[name="title"]');
+            const dueEl = form.querySelector('input[name="due_date"]');
+            const noteEl = form.querySelector('input[name="note"]');
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const title = (titleEl?.value || '').trim();
+            if (!title) {
+                titleEl?.focus();
+                return;
+            }
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                await apiRequest('api/subtasks.php', {
+                    method: 'POST',
+                    body: {
+                        task_id: taskId,
+                        title,
+                        due_date: dueEl?.value || '',
+                        note: noteEl?.value || '',
+                    },
+                });
+                showToast('Sub-task added.', 'success');
+                if (onMutated) await onMutated();
+            } catch (err) {
+                showToast(err.message, 'error');
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const taskId = btn.getAttribute('data-task-id');
+            const subId = Number(btn.getAttribute('data-subtask-edit'));
+            if (!taskId || !subId) return;
+            editingSubtaskByTask.set(String(taskId), subId);
+            if (onUiUpdate) onUiUpdate();
+            container.querySelector(`[data-subtask-edit-form="${subId}"] input[name="title"]`)?.focus();
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-cancel-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const panel = btn.closest('[data-subtask-panel]');
+            const taskId = panel?.getAttribute('data-subtask-panel');
+            if (taskId) editingSubtaskByTask.delete(String(taskId));
+            if (onUiUpdate) onUiUpdate();
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-edit-form]').forEach((form) => {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const subId = Number(form.getAttribute('data-subtask-edit-form'));
+            const panel = form.closest('[data-subtask-panel]');
+            const taskId = panel?.getAttribute('data-subtask-panel');
+            const titleEl = form.querySelector('input[name="title"]');
+            const dueEl = form.querySelector('input[name="due_date"]');
+            const noteEl = form.querySelector('input[name="note"]');
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const title = (titleEl?.value || '').trim();
+            if (!title) {
+                titleEl?.focus();
+                return;
+            }
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                await apiRequest('api/subtasks.php', {
+                    method: 'PUT',
+                    body: {
+                        id: subId,
+                        title,
+                        due_date: dueEl?.value || '',
+                        note: noteEl?.value || '',
+                    },
+                });
+                if (taskId) editingSubtaskByTask.delete(String(taskId));
+                showToast('Sub-task updated.', 'success');
+                if (onMutated) await onMutated();
+            } catch (err) {
+                showToast(err.message, 'error');
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-delete]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const subId = Number(btn.getAttribute('data-subtask-delete'));
+            if (!subId) return;
+            btn.disabled = true;
+            try {
+                await apiRequest(`api/subtasks.php?id=${encodeURIComponent(subId)}`, {
+                    method: 'DELETE',
+                });
+                showToast('Sub-task deleted.', 'success');
+                if (onMutated) await onMutated();
+            } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+            }
+        });
+    });
+}
 
 function openModalShell(html, { small = false, onMount = null } = {}) {
     const root = document.getElementById('modal-root');
@@ -311,6 +455,24 @@ export function openTaskFormModal({
                 </div>
 
                 ${
+                    isCompleted
+                        ? `<div class="field">
+                            <span class="field__label">Sub-tasks (${task?.subtask_done_count || 0}/${task?.subtask_count || 0})</span>
+                            <span class="field__hint">Reopen this task to modify its sub-tasks.</span>
+                           </div>`
+                        : `<div class="field">
+                            <div class="field__label-row">
+                                <span class="field__label">Sub-tasks (Optional)</span>
+                                <div class="field__label-actions">
+                                    <button type="button" class="btn btn--secondary btn--xs" id="tf-add-subtask-btn">${ICONS.plus}<span>Add Sub-task</span></button>
+                                </div>
+                            </div>
+                            <div id="tf-subtasks-builder" class="subtask-builder"></div>
+                            <span class="field__hint">Optional checklist items shown via a dropdown under this task on the board.</span>
+                           </div>`
+                }
+
+                ${
                     isEdit
                         ? `<div class="alert alert--info">To add new progress updates without overwriting earlier notes, use <strong>+ Note</strong> or <strong>View Details</strong>.</div>`
                         : ''
@@ -336,6 +498,89 @@ export function openTaskFormModal({
                 if (startEl) startEl.value = '';
             });
 
+            const subtaskDrafts = Array.isArray(task?.subtasks)
+                ? task.subtasks.map((s) => ({
+                      id: s.id,
+                      title: s.title || '',
+                      done: Boolean(s.done),
+                      due_date: s.due_date || '',
+                      note: s.note || '',
+                  }))
+                : [];
+
+            const builderEl = root.querySelector('#tf-subtasks-builder');
+            const renderSubtaskBuilder = ({ focusIdx = null } = {}) => {
+                if (!builderEl) return;
+                if (subtaskDrafts.length === 0) {
+                    builderEl.innerHTML = `<div class="subtask-builder__empty">No sub-tasks added. Click <strong>+ Add Sub-task</strong> if this task has smaller steps.</div>`;
+                    return;
+                }
+                builderEl.innerHTML = subtaskDrafts
+                    .map(
+                        (s, idx) => `
+                        <div class="subtask-builder__row" data-draft-idx="${idx}">
+                            <div class="subtask-builder__top">
+                                <input type="checkbox" class="subtask-check" data-draft-done="${idx}" ${s.done ? 'checked' : ''} aria-label="Sub-task ${idx + 1} completed">
+                                <input type="text" class="input subtask-builder__title" data-draft-title="${idx}" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title...">
+                                <input type="date" class="input subtask-builder__date" data-draft-due="${idx}" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task ${idx + 1} due date">
+                                <button type="button" class="icon-btn icon-btn--danger" data-draft-remove="${idx}" title="Remove sub-task" aria-label="Remove sub-task ${idx + 1}">${ICONS.trash}</button>
+                            </div>
+                            <input type="text" class="input subtask-builder__note" data-draft-note="${idx}" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional short note...">
+                        </div>
+                    `
+                    )
+                    .join('');
+
+                builderEl.querySelectorAll('[data-draft-done]').forEach((el) => {
+                    el.addEventListener('change', () => {
+                        const i = Number(el.getAttribute('data-draft-done'));
+                        if (subtaskDrafts[i]) subtaskDrafts[i].done = el.checked;
+                    });
+                });
+                builderEl.querySelectorAll('[data-draft-title]').forEach((el) => {
+                    el.addEventListener('input', () => {
+                        const i = Number(el.getAttribute('data-draft-title'));
+                        if (subtaskDrafts[i]) subtaskDrafts[i].title = el.value;
+                    });
+                    el.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            root.querySelector('#tf-add-subtask-btn')?.click();
+                        }
+                    });
+                });
+                builderEl.querySelectorAll('[data-draft-due]').forEach((el) => {
+                    el.addEventListener('change', () => {
+                        const i = Number(el.getAttribute('data-draft-due'));
+                        if (subtaskDrafts[i]) subtaskDrafts[i].due_date = el.value;
+                    });
+                });
+                builderEl.querySelectorAll('[data-draft-note]').forEach((el) => {
+                    el.addEventListener('input', () => {
+                        const i = Number(el.getAttribute('data-draft-note'));
+                        if (subtaskDrafts[i]) subtaskDrafts[i].note = el.value;
+                    });
+                });
+                builderEl.querySelectorAll('[data-draft-remove]').forEach((el) => {
+                    el.addEventListener('click', () => {
+                        const i = Number(el.getAttribute('data-draft-remove'));
+                        subtaskDrafts.splice(i, 1);
+                        renderSubtaskBuilder();
+                    });
+                });
+
+                if (focusIdx !== null) {
+                    builderEl.querySelector(`[data-draft-title="${focusIdx}"]`)?.focus();
+                }
+            };
+
+            renderSubtaskBuilder();
+
+            root.querySelector('#tf-add-subtask-btn')?.addEventListener('click', () => {
+                subtaskDrafts.push({ id: null, title: '', done: false, due_date: '', note: '' });
+                renderSubtaskBuilder({ focusIdx: subtaskDrafts.length - 1 });
+            });
+
             const form = root.querySelector('#task-modal-form');
             const errBox = root.querySelector('#task-form-error');
             const submitBtn = root.querySelector('#tf-submit-btn');
@@ -353,6 +598,10 @@ export function openTaskFormModal({
                     due_date: fd.get('due_date') || '',
                     description: detailsValue,
                 };
+
+                if (!isCompleted) {
+                    payload.subtasks = subtaskDrafts;
+                }
 
                 if (!isCompleted && fd.has('status')) {
                     payload.status = fd.get('status');
@@ -463,6 +712,10 @@ export function openQuickNoteModal({ task, onAdded }) {
 }
 
 export function openCompleteConfirmModal({ task, currentMonthLabel, onConfirmed }) {
+    const totalSubs = Number(task.subtask_count ?? (task.subtasks?.length || 0));
+    const doneSubs = Number(task.subtask_done_count ?? 0);
+    const pendingSubs = Math.max(0, totalSubs - doneSubs);
+
     const html = `
         <div class="modal__header">
             <h2 class="modal__title">Mark Task as Completed</h2>
@@ -472,6 +725,13 @@ export function openCompleteConfirmModal({ task, currentMonthLabel, onConfirmed 
             <p style="margin:0;color:var(--ink-secondary);">
                 Mark <strong>${escapeHtml(task.title)}</strong> as completed?
             </p>
+            ${
+                pendingSubs > 0
+                    ? `<div class="alert alert--warning">
+                        <strong>Pending sub-tasks:</strong> ${pendingSubs} of ${totalSubs} sub-task${totalSubs === 1 ? '' : 's'} ${pendingSubs === 1 ? 'is' : 'are'} still unchecked. You can still mark this task as done, and all sub-tasks will stay preserved.
+                       </div>`
+                    : ''
+            }
             <div class="alert alert--success">
                 This task will be removed from Active Tasks and automatically archived under <strong>${escapeHtml(currentMonthLabel || 'this month')}</strong>. Its original Start Date and all progress notes remain preserved.
             </div>
@@ -638,229 +898,254 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
     document.addEventListener('keydown', onKey);
 
     let activeTab = 'notes';
+    const drawerEditingSubtasks = new Map();
+    let lastData = null;
+
+    const renderDrawerData = (data) => {
+        lastData = data;
+        const t = data.task;
+        const notes = data.notes || [];
+        const activities = data.activities || [];
+        const isCompleted = t.status === 'Completed';
+
+        const dotClass = (evType) => {
+            if (evType === 'completed' || evType === 'subtask_completed') return 'activity-entry__dot--completed';
+            if (evType === 'reopened' || evType === 'subtask_reopened') return 'activity-entry__dot--reopened';
+            if (evType === 'note_added' || evType.startsWith('subtask_')) return 'activity-entry__dot--note';
+            return '';
+        };
+
+        const renderNotesTab = () => {
+            if (notes.length === 0) {
+                return `<p class="empty-state__desc" style="text-align:left;padding:8px 0;">No progress notes recorded yet. Add your first timestamped update above.</p>`;
+            }
+            return `<div class="timeline-list">${notes
+                .map(
+                    (n) => `
+                <article class="note-entry">
+                    <div class="note-entry__time">${escapeHtml(n.created_at_formatted)}</div>
+                    <div class="note-entry__text">${escapeHtml(n.content)}</div>
+                </article>`
+                )
+                .join('')}</div>`;
+        };
+
+        const renderActivityTab = () => {
+            if (activities.length === 0) {
+                return `<p class="empty-state__desc" style="text-align:left;padding:8px 0;">No activity entries recorded.</p>`;
+            }
+            return `<div class="timeline-list">${activities
+                .map(
+                    (a) => `
+                <div class="activity-entry">
+                    <span class="activity-entry__dot ${dotClass(a.event_type)}" aria-hidden="true"></span>
+                    <div style="min-width:0;">
+                        <div class="activity-entry__summary">${escapeHtml(a.summary)}</div>
+                        ${a.new_value && (a.event_type === 'note_added' || a.event_type === 'subtask_added') ? `<div class="activity-entry__detail">"${escapeHtml(a.new_value)}"</div>` : ''}
+                        <div class="activity-entry__time">${escapeHtml(a.created_at_formatted)}</div>
+                    </div>
+                </div>`
+                )
+                .join('')}</div>`;
+        };
+
+        root.innerHTML = `
+            <aside class="drawer" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.title)}">
+                <div class="drawer__header">
+                    <div style="min-width:0;flex:1;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            ${priorityBadgeHtml(t.priority)}
+                            ${statusBadgeHtml(t.status)}
+                            ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
+                        </div>
+                        <h2 class="drawer__title">${escapeHtml(t.title)}</h2>
+                    </div>
+                    <button type="button" class="icon-btn" data-drawer-close aria-label="Close details">${ICONS.close}</button>
+                </div>
+                <div class="drawer__body">
+                    <div class="drawer__actions-bar">
+                        ${
+                            isCompleted
+                                ? `<button type="button" class="btn btn--primary btn--sm" id="dr-reopen-btn">${ICONS.rotateCcw}<span>Reopen Task</span></button>`
+                                : `<button type="button" class="btn btn--success btn--sm" id="dr-complete-btn">${ICONS.check}<span>Mark as Done</span></button>`
+                        }
+                        <button type="button" class="btn btn--secondary btn--sm" id="dr-edit-btn">${ICONS.edit}<span>Edit Task</span></button>
+                        <button type="button" class="btn btn--danger-outline btn--sm" id="dr-delete-btn">${ICONS.trash}<span>Delete</span></button>
+                    </div>
+
+                    <div class="detail-meta-grid">
+                        <div>
+                            <div class="detail-meta-item__label">Start Date</div>
+                            <div class="detail-meta-item__val">${escapeHtml(t.start_date_formatted || 'Not set')}</div>
+                        </div>
+                        <div>
+                            <div class="detail-meta-item__label">Due Date</div>
+                            <div class="detail-meta-item__val">${escapeHtml(t.due_date_formatted || 'Not set')}</div>
+                        </div>
+                        ${
+                            isCompleted
+                                ? `<div>
+                                    <div class="detail-meta-item__label">Completed On</div>
+                                    <div class="detail-meta-item__val" style="color:var(--green-ink);">${escapeHtml(t.completed_at_formatted || '—')}</div>
+                                   </div>
+                                   <div>
+                                    <div class="detail-meta-item__label">Archive Month</div>
+                                    <div class="detail-meta-item__val">${escapeHtml(t.completed_month_label || '—')}</div>
+                                   </div>`
+                                : `<div>
+                                    <div class="detail-meta-item__label">Created</div>
+                                    <div class="detail-meta-item__val">${escapeHtml(t.created_at_formatted || '—')}</div>
+                                   </div>
+                                   <div>
+                                    <div class="detail-meta-item__label">Last Updated</div>
+                                    <div class="detail-meta-item__val">${escapeHtml(t.updated_at_formatted || '—')}</div>
+                                   </div>`
+                        }
+                    </div>
+
+                    ${
+                        t.description
+                            ? `<div>
+                                <div class="detail-meta-item__label" style="margin-bottom:5px;">Details / Remarks</div>
+                                <div class="note-entry__text" style="color:var(--ink-secondary);">${escapeHtml(t.description)}</div>
+                               </div>`
+                            : ''
+                    }
+
+                    ${subtaskPanelHtml(t, {
+                        tz: timezone,
+                        readOnly: isCompleted,
+                        editingSubtaskId: drawerEditingSubtasks.get(String(t.id)) || null,
+                        showHeader: true,
+                    })}
+
+                    <form id="dr-add-note-form" class="field">
+                        <label class="field__label" for="dr-note-input">Add Progress Update</label>
+                        <textarea class="textarea" id="dr-note-input" rows="2" placeholder="Append a timestamped progress note..."></textarea>
+                        <div style="display:flex;justify-content:flex-end;">
+                            <button type="submit" id="dr-note-submit" class="btn btn--primary btn--sm">${ICONS.plus}<span>Add Note</span></button>
+                        </div>
+                    </form>
+
+                    <div>
+                        <div class="tabs-bar" role="tablist">
+                            <button type="button" class="tab-btn ${activeTab === 'notes' ? 'is-active' : ''}" data-tab="notes" role="tab" aria-selected="${activeTab === 'notes'}">
+                                Progress Notes (${notes.length})
+                            </button>
+                            <button type="button" class="tab-btn ${activeTab === 'activity' ? 'is-active' : ''}" data-tab="activity" role="tab" aria-selected="${activeTab === 'activity'}">
+                                Activity History (${activities.length})
+                            </button>
+                        </div>
+                        <div id="dr-tab-panel" style="padding-top:14px;">
+                            ${activeTab === 'notes' ? renderNotesTab() : renderActivityTab()}
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        `;
+
+        root.querySelectorAll('[data-drawer-close]').forEach((b) => b.addEventListener('click', close));
+
+        wireSubtaskPanelEvents(root, {
+            editingSubtaskByTask: drawerEditingSubtasks,
+            onMutated: async () => {
+                await loadAndRender();
+                if (onChanged) onChanged();
+            },
+            onUiUpdate: () => {
+                if (lastData) renderDrawerData(lastData);
+            },
+        });
+
+        root.querySelectorAll('[data-tab]').forEach((tabBtn) => {
+            tabBtn.addEventListener('click', () => {
+                activeTab = tabBtn.getAttribute('data-tab');
+                root.querySelectorAll('[data-tab]').forEach((b) => {
+                    const sel = b.getAttribute('data-tab') === activeTab;
+                    b.classList.toggle('is-active', sel);
+                    b.setAttribute('aria-selected', String(sel));
+                });
+                const panel = root.querySelector('#dr-tab-panel');
+                if (panel) {
+                    panel.innerHTML = activeTab === 'notes' ? renderNotesTab() : renderActivityTab();
+                }
+            });
+        });
+
+        root.querySelector('#dr-add-note-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = root.querySelector('#dr-note-input');
+            const btn = root.querySelector('#dr-note-submit');
+            const content = input.value.trim();
+            if (!content) {
+                input.focus();
+                return;
+            }
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            try {
+                await apiRequest('api/notes.php', {
+                    method: 'POST',
+                    body: { task_id: t.id, content },
+                });
+                showToast('Progress note added.', 'success');
+                await loadAndRender();
+                if (onChanged) onChanged();
+            } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+                btn.innerHTML = `${ICONS.plus}<span>Add Note</span>`;
+            }
+        });
+
+        root.querySelector('#dr-complete-btn')?.addEventListener('click', () => {
+            openCompleteConfirmModal({
+                task: t,
+                currentMonthLabel,
+                onConfirmed: () => {
+                    close();
+                    if (onChanged) onChanged();
+                },
+            });
+        });
+
+        root.querySelector('#dr-reopen-btn')?.addEventListener('click', () => {
+            openReopenConfirmModal({
+                task: t,
+                onConfirmed: () => {
+                    close();
+                    if (onChanged) onChanged();
+                },
+            });
+        });
+
+        root.querySelector('#dr-edit-btn')?.addEventListener('click', () => {
+            openTaskFormModal({
+                task: t,
+                categories,
+                timezone,
+                onSaved: async () => {
+                    await loadAndRender();
+                    if (onChanged) onChanged();
+                },
+            });
+        });
+
+        root.querySelector('#dr-delete-btn')?.addEventListener('click', () => {
+            openDeleteConfirmModal({
+                task: t,
+                onDeleted: () => {
+                    close();
+                    if (onChanged) onChanged();
+                },
+            });
+        });
+    };
 
     const loadAndRender = async () => {
         try {
             const data = await apiRequest(`api/tasks.php?id=${encodeURIComponent(taskId)}`);
-            const t = data.task;
-            const notes = data.notes || [];
-            const activities = data.activities || [];
-            const isCompleted = t.status === 'Completed';
-
-            const dotClass = (evType) => {
-                if (evType === 'completed') return 'activity-entry__dot--completed';
-                if (evType === 'reopened') return 'activity-entry__dot--reopened';
-                if (evType === 'note_added') return 'activity-entry__dot--note';
-                return '';
-            };
-
-            const renderNotesTab = () => {
-                if (notes.length === 0) {
-                    return `<p class="empty-state__desc" style="text-align:left;padding:8px 0;">No progress notes recorded yet. Add your first timestamped update above.</p>`;
-                }
-                return `<div class="timeline-list">${notes
-                    .map(
-                        (n) => `
-                    <article class="note-entry">
-                        <div class="note-entry__time">${escapeHtml(n.created_at_formatted)}</div>
-                        <div class="note-entry__text">${escapeHtml(n.content)}</div>
-                    </article>`
-                    )
-                    .join('')}</div>`;
-            };
-
-            const renderActivityTab = () => {
-                if (activities.length === 0) {
-                    return `<p class="empty-state__desc" style="text-align:left;padding:8px 0;">No activity entries recorded.</p>`;
-                }
-                return `<div class="timeline-list">${activities
-                    .map(
-                        (a) => `
-                    <div class="activity-entry">
-                        <span class="activity-entry__dot ${dotClass(a.event_type)}" aria-hidden="true"></span>
-                        <div style="min-width:0;">
-                            <div class="activity-entry__summary">${escapeHtml(a.summary)}</div>
-                            ${a.new_value && a.event_type === 'note_added' ? `<div class="activity-entry__detail">"${escapeHtml(a.new_value)}"</div>` : ''}
-                            <div class="activity-entry__time">${escapeHtml(a.created_at_formatted)}</div>
-                        </div>
-                    </div>`
-                    )
-                    .join('')}</div>`;
-            };
-
-            root.innerHTML = `
-                <aside class="drawer" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.title)}">
-                    <div class="drawer__header">
-                        <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                ${priorityBadgeHtml(t.priority)}
-                                ${statusBadgeHtml(t.status)}
-                                ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
-                            </div>
-                            <h2 class="drawer__title">${escapeHtml(t.title)}</h2>
-                        </div>
-                        <button type="button" class="icon-btn" data-drawer-close aria-label="Close details">${ICONS.close}</button>
-                    </div>
-                    <div class="drawer__body">
-                        <div class="drawer__actions-bar">
-                            ${
-                                isCompleted
-                                    ? `<button type="button" class="btn btn--primary btn--sm" id="dr-reopen-btn">${ICONS.rotateCcw}<span>Reopen Task</span></button>`
-                                    : `<button type="button" class="btn btn--success btn--sm" id="dr-complete-btn">${ICONS.check}<span>Mark as Done</span></button>`
-                            }
-                            <button type="button" class="btn btn--secondary btn--sm" id="dr-edit-btn">${ICONS.edit}<span>Edit Task</span></button>
-                            <button type="button" class="btn btn--danger-outline btn--sm" id="dr-delete-btn">${ICONS.trash}<span>Delete</span></button>
-                        </div>
-
-                        <div class="detail-meta-grid">
-                            <div>
-                                <div class="detail-meta-item__label">Start Date</div>
-                                <div class="detail-meta-item__val">${escapeHtml(t.start_date_formatted || 'Not set')}</div>
-                            </div>
-                            <div>
-                                <div class="detail-meta-item__label">Due Date</div>
-                                <div class="detail-meta-item__val">${escapeHtml(t.due_date_formatted || 'Not set')}</div>
-                            </div>
-                            ${
-                                isCompleted
-                                    ? `<div>
-                                        <div class="detail-meta-item__label">Completed On</div>
-                                        <div class="detail-meta-item__val" style="color:var(--green-ink);">${escapeHtml(t.completed_at_formatted || '—')}</div>
-                                       </div>
-                                       <div>
-                                        <div class="detail-meta-item__label">Archive Month</div>
-                                        <div class="detail-meta-item__val">${escapeHtml(t.completed_month_label || '—')}</div>
-                                       </div>`
-                                    : `<div>
-                                        <div class="detail-meta-item__label">Created</div>
-                                        <div class="detail-meta-item__val">${escapeHtml(t.created_at_formatted || '—')}</div>
-                                       </div>
-                                       <div>
-                                        <div class="detail-meta-item__label">Last Updated</div>
-                                        <div class="detail-meta-item__val">${escapeHtml(t.updated_at_formatted || '—')}</div>
-                                       </div>`
-                            }
-                        </div>
-
-                        ${
-                            t.description
-                                ? `<div>
-                                    <div class="detail-meta-item__label" style="margin-bottom:5px;">Details / Remarks</div>
-                                    <div class="note-entry__text" style="color:var(--ink-secondary);">${escapeHtml(t.description)}</div>
-                                   </div>`
-                                : ''
-                        }
-
-                        <form id="dr-add-note-form" class="field">
-                            <label class="field__label" for="dr-note-input">Add Progress Update</label>
-                            <textarea class="textarea" id="dr-note-input" rows="2" placeholder="Append a timestamped progress note..."></textarea>
-                            <div style="display:flex;justify-content:flex-end;">
-                                <button type="submit" id="dr-note-submit" class="btn btn--primary btn--sm">${ICONS.plus}<span>Add Note</span></button>
-                            </div>
-                        </form>
-
-                        <div>
-                            <div class="tabs-bar" role="tablist">
-                                <button type="button" class="tab-btn ${activeTab === 'notes' ? 'is-active' : ''}" data-tab="notes" role="tab" aria-selected="${activeTab === 'notes'}">
-                                    Progress Notes (${notes.length})
-                                </button>
-                                <button type="button" class="tab-btn ${activeTab === 'activity' ? 'is-active' : ''}" data-tab="activity" role="tab" aria-selected="${activeTab === 'activity'}">
-                                    Activity History (${activities.length})
-                                </button>
-                            </div>
-                            <div id="dr-tab-panel" style="padding-top:14px;">
-                                ${activeTab === 'notes' ? renderNotesTab() : renderActivityTab()}
-                            </div>
-                        </div>
-                    </div>
-                </aside>
-            `;
-
-            root.querySelectorAll('[data-drawer-close]').forEach((b) => b.addEventListener('click', close));
-
-            root.querySelectorAll('[data-tab]').forEach((tabBtn) => {
-                tabBtn.addEventListener('click', () => {
-                    activeTab = tabBtn.getAttribute('data-tab');
-                    root.querySelectorAll('[data-tab]').forEach((b) => {
-                        const sel = b.getAttribute('data-tab') === activeTab;
-                        b.classList.toggle('is-active', sel);
-                        b.setAttribute('aria-selected', String(sel));
-                    });
-                    const panel = root.querySelector('#dr-tab-panel');
-                    if (panel) {
-                        panel.innerHTML = activeTab === 'notes' ? renderNotesTab() : renderActivityTab();
-                    }
-                });
-            });
-
-            root.querySelector('#dr-add-note-form')?.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const input = root.querySelector('#dr-note-input');
-                const btn = root.querySelector('#dr-note-submit');
-                const content = input.value.trim();
-                if (!content) {
-                    input.focus();
-                    return;
-                }
-                btn.disabled = true;
-                btn.textContent = 'Saving...';
-                try {
-                    await apiRequest('api/notes.php', {
-                        method: 'POST',
-                        body: { task_id: t.id, content },
-                    });
-                    showToast('Progress note added.', 'success');
-                    await loadAndRender();
-                    if (onChanged) onChanged();
-                } catch (err) {
-                    showToast(err.message, 'error');
-                    btn.disabled = false;
-                    btn.innerHTML = `${ICONS.plus}<span>Add Note</span>`;
-                }
-            });
-
-            root.querySelector('#dr-complete-btn')?.addEventListener('click', () => {
-                openCompleteConfirmModal({
-                    task: t,
-                    currentMonthLabel,
-                    onConfirmed: () => {
-                        close();
-                        if (onChanged) onChanged();
-                    },
-                });
-            });
-
-            root.querySelector('#dr-reopen-btn')?.addEventListener('click', () => {
-                openReopenConfirmModal({
-                    task: t,
-                    onConfirmed: () => {
-                        close();
-                        if (onChanged) onChanged();
-                    },
-                });
-            });
-
-            root.querySelector('#dr-edit-btn')?.addEventListener('click', () => {
-                openTaskFormModal({
-                    task: t,
-                    categories,
-                    timezone,
-                    onSaved: async () => {
-                        await loadAndRender();
-                        if (onChanged) onChanged();
-                    },
-                });
-            });
-
-            root.querySelector('#dr-delete-btn')?.addEventListener('click', () => {
-                openDeleteConfirmModal({
-                    task: t,
-                    onDeleted: () => {
-                        close();
-                        if (onChanged) onChanged();
-                    },
-                });
-            });
+            renderDrawerData(data);
         } catch (err) {
             close();
             showToast(err.message, 'error');

@@ -80,7 +80,7 @@ function createEmptyDb() {
     return {
         version: 1,
         categoriesVersion: CURRENT_CATEGORIES_VERSION,
-        nextIds: { user: 2, category: DEFAULT_CATEGORIES.length + 1, task: 1, note: 1, activity: 1 },
+        nextIds: { user: 2, category: DEFAULT_CATEGORIES.length + 1, task: 1, subtask: 1, note: 1, activity: 1 },
         users: [
             {
                 ...PERMANENT_OWNER,
@@ -96,6 +96,7 @@ function createEmptyDb() {
             created_at: now,
         })),
         tasks: [],
+        subtasks: [],
         notes: [],
         activities: [],
     };
@@ -196,6 +197,7 @@ function loadDb() {
             user: 2,
             category: 1,
             task: 1,
+            subtask: 1,
             note: 1,
             activity: 1,
             ...(parsed.nextIds || {}),
@@ -215,6 +217,11 @@ function loadDb() {
         parsed.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
         parsed.categories = Array.isArray(parsed.categories) ? parsed.categories : [];
         parsed.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+        parsed.subtasks = Array.isArray(parsed.subtasks) ? parsed.subtasks : [];
+        const maxSubtaskId = parsed.subtasks.reduce((max, s) => Math.max(max, Number(s?.id) || 0), 0);
+        if (parsed.nextIds.subtask <= maxSubtaskId) {
+            parsed.nextIds.subtask = maxSubtaskId + 1;
+        }
         let changed = migrateCategoriesIfNeeded(parsed);
         for (const t of parsed.tasks) {
             const normP = normalizePriorityValue(t.priority) || 'Regular';
@@ -593,6 +600,29 @@ function logActivity(db, taskId, userId, eventType, summary, oldValue = null, ne
     });
 }
 
+function formatSubtask(sub, tz) {
+    return {
+        id: sub.id,
+        task_id: sub.task_id,
+        title: sub.title,
+        done: Boolean(sub.done),
+        due_date: sub.due_date ?? null,
+        due_date_formatted: formatDateDisplay(sub.due_date),
+        note: sub.note ?? null,
+        sort_order: sub.sort_order ?? sub.id,
+        created_at: sub.created_at,
+        created_at_formatted: formatIsoToLocal(sub.created_at, tz, true),
+        updated_at: sub.updated_at,
+        updated_at_formatted: formatIsoToLocal(sub.updated_at, tz, true),
+        completed_at: sub.completed_at ?? null,
+        completed_at_formatted: formatIsoToLocal(sub.completed_at, tz, true),
+    };
+}
+
+function sortSubtasksList(list) {
+    return list.sort((a, b) => (a.sort_order ?? a.id) - (b.sort_order ?? b.id) || a.id - b.id);
+}
+
 function createTaskFormatContext(db) {
     const categoryMap = new Map();
     for (const c of db.categories) {
@@ -602,10 +632,23 @@ function createTaskFormatContext(db) {
     for (const n of db.notes) {
         noteCountMap.set(n.task_id, (noteCountMap.get(n.task_id) || 0) + 1);
     }
+    const subtasksByTaskId = new Map();
+    for (const s of db.subtasks || []) {
+        let bucket = subtasksByTaskId.get(s.task_id);
+        if (!bucket) {
+            bucket = [];
+            subtasksByTaskId.set(s.task_id, bucket);
+        }
+        bucket.push(s);
+    }
+    for (const bucket of subtasksByTaskId.values()) {
+        sortSubtasksList(bucket);
+    }
     return {
         tz: safeTimezone(db.settings.app_timezone),
         categoryMap,
         noteCountMap,
+        subtasksByTaskId,
     };
 }
 
@@ -619,6 +662,11 @@ function formatTask(db, task, ctx = null) {
     const noteCount = ctx
         ? ctx.noteCountMap.get(task.id) || 0
         : db.notes.filter((n) => n.task_id === task.id).length;
+    const rawSubtasks = ctx
+        ? ctx.subtasksByTaskId.get(task.id) || []
+        : sortSubtasksList((db.subtasks || []).filter((s) => s.task_id === task.id));
+    const subtasks = rawSubtasks.map((s) => formatSubtask(s, tz));
+    const subtaskDoneCount = subtasks.reduce((acc, s) => acc + (s.done ? 1 : 0), 0);
     return {
         id: task.id,
         title: task.title,
@@ -636,6 +684,9 @@ function formatTask(db, task, ctx = null) {
         latest_note_at: task.latest_note_at ?? null,
         latest_note_formatted: formatIsoToLocal(task.latest_note_at, tz, true),
         note_count: noteCount,
+        subtasks,
+        subtask_count: subtasks.length,
+        subtask_done_count: subtaskDoneCount,
         completed_at: task.completed_at ?? null,
         completed_at_formatted: formatIsoToLocal(task.completed_at, tz, true),
         completed_date_short: formatIsoToLocal(task.completed_at, tz, false),
@@ -691,6 +742,14 @@ function seedSampleData(db, userId) {
         if (note) {
             db.notes.push({ id: db.nextIds.note++, task_id: taskId, user_id: userId, content: note, created_at: now });
             logActivity(db, taskId, userId, 'note_added', 'Added initial progress note', null, note.slice(0, 140), now);
+        }
+        if (title === 'MFC Coating Capacity') {
+            createSubtaskRecord(db, taskId, userId, { title: 'Fabricate 2nd rack trolley', done: true }, 1, now, false);
+            createSubtaskRecord(db, taskId, userId, { title: 'Trial run with double-tier fixture', done: false, note: 'Check oven cure uniformity' }, 2, now, false);
+        } else if (title === 'Room making for MFC Coating Booth') {
+            createSubtaskRecord(db, taskId, userId, { title: 'Finalize floor layout & safety clearance', done: true }, 1, now, false);
+            createSubtaskRecord(db, taskId, userId, { title: 'Install exhaust ducting & damper', done: false, due_date: '2026-12-22' }, 2, now, false);
+            createSubtaskRecord(db, taskId, userId, { title: 'Electrical & lighting fit-out', done: false }, 3, now, false);
         }
         inserted++;
     }
@@ -797,11 +856,21 @@ function filterTasks(db, userId, { scope = 'active', year = '', month = '', prio
     const normS = status ? (status === 'Completed' ? 'Completed' : normalizeActiveStatus(status)) : null;
 
     let noteMatchedTaskIds = null;
+    let subtaskMatchedTaskIds = null;
     if (q) {
         noteMatchedTaskIds = new Set();
         for (const n of db.notes) {
             if (n.content && n.content.toLowerCase().includes(q)) {
                 noteMatchedTaskIds.add(n.task_id);
+            }
+        }
+        subtaskMatchedTaskIds = new Set();
+        for (const s of db.subtasks || []) {
+            if (
+                (s.title && s.title.toLowerCase().includes(q)) ||
+                (s.note && s.note.toLowerCase().includes(q))
+            ) {
+                subtaskMatchedTaskIds.add(s.task_id);
             }
         }
     }
@@ -834,7 +903,7 @@ function filterTasks(db, userId, { scope = 'active', year = '', month = '', prio
                 t.title.toLowerCase().includes(q) ||
                 (t.description || '').toLowerCase().includes(q) ||
                 (t.latest_note || '').toLowerCase().includes(q);
-            if (!hitMain && !noteMatchedTaskIds.has(t.id)) {
+            if (!hitMain && !noteMatchedTaskIds.has(t.id) && !subtaskMatchedTaskIds.has(t.id)) {
                 return false;
             }
         }
@@ -1028,6 +1097,19 @@ export function buildCsvExportData(scope = 'all', month = '', year = '') {
     });
 
     const catMap = new Map(db.categories.map((c) => [c.id, c.name]));
+    const subtasksByTask = new Map();
+    for (const s of db.subtasks || []) {
+        let bucket = subtasksByTask.get(s.task_id);
+        if (!bucket) {
+            bucket = [];
+            subtasksByTask.set(s.task_id, bucket);
+        }
+        bucket.push(s);
+    }
+    for (const bucket of subtasksByTask.values()) {
+        sortSubtasksList(bucket);
+    }
+
     const headers = [
         'Task Name',
         'Rank',
@@ -1039,10 +1121,19 @@ export function buildCsvExportData(scope = 'all', month = '', year = '') {
         'Completed Date',
         'Created At',
         'Last Updated',
+        'Subtasks',
     ];
 
     const lines = [headers.map(csvEncodeCell).join(',')];
     for (const r of rows) {
+        const subs = subtasksByTask.get(r.id) || [];
+        const doneCount = subs.reduce((acc, s) => acc + (s.done ? 1 : 0), 0);
+        const subtaskSummary =
+            subs.length > 0
+                ? `${doneCount}/${subs.length}: ${subs
+                      .map((s) => `${s.done ? '[x]' : '[ ]'} ${s.title}${s.due_date ? ` (Due ${s.due_date})` : ''}`)
+                      .join('; ')}`
+                : '';
         const line = [
             csvSafeCell(r.title),
             r.priority,
@@ -1054,6 +1145,7 @@ export function buildCsvExportData(scope = 'all', month = '', year = '') {
             r.completed_at ? formatIsoToLocalCsv(r.completed_at, tz) : '',
             formatIsoToLocalCsv(r.created_at, tz),
             formatIsoToLocalCsv(r.updated_at, tz),
+            csvSafeCell(subtaskSummary),
         ];
         lines.push(line.map(csvEncodeCell).join(','));
     }
@@ -1091,12 +1183,18 @@ export function importWorkspaceBackupJson(jsonText) {
         user: 2,
         category: 1,
         task: 1,
+        subtask: 1,
         note: 1,
         activity: 1,
         ...(parsed.nextIds || {}),
     };
     parsed.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
     parsed.categories = Array.isArray(parsed.categories) ? parsed.categories : [];
+    parsed.subtasks = Array.isArray(parsed.subtasks) ? parsed.subtasks : [];
+    const maxSubtaskId = parsed.subtasks.reduce((max, s) => Math.max(max, Number(s?.id) || 0), 0);
+    if (parsed.nextIds.subtask <= maxSubtaskId) {
+        parsed.nextIds.subtask = maxSubtaskId + 1;
+    }
     parsed.notes = Array.isArray(parsed.notes) ? parsed.notes : [];
     parsed.activities = Array.isArray(parsed.activities) ? parsed.activities : [];
     migrateCategoriesIfNeeded(parsed);
@@ -1475,6 +1573,7 @@ function handleTasks(method, params, body) {
 
         const description = cleanText(body.description, 5000, true);
         const initialNote = cleanText(body.initial_note, 5000, true);
+        const subtaskInputs = Array.isArray(body.subtasks) ? validateSubtaskDrafts(body.subtasks) : [];
         const now = nowIso();
         const taskId = db.nextIds.task++;
 
@@ -1503,6 +1602,9 @@ function handleTasks(method, params, body) {
             db.notes.push({ id: db.nextIds.note++, task_id: taskId, user_id: user.id, content: initialNote, created_at: now });
             logActivity(db, taskId, user.id, 'note_added', 'Added initial progress note', null, initialNote.slice(0, 140), now);
         }
+        subtaskInputs.forEach((subInput, idx) => {
+            createSubtaskRecord(db, taskId, user.id, subInput, idx + 1, now, true);
+        });
         saveDb(db);
 
         return {
@@ -1567,6 +1669,7 @@ function handleTasks(method, params, body) {
         }
 
         const description = 'description' in body ? cleanText(body.description, 5000, true) : (existing.description || '');
+        const subtaskDrafts = Array.isArray(body.subtasks) ? validateSubtaskDrafts(body.subtasks) : null;
         const now = nowIso();
 
         const oldStatus = existing.status;
@@ -1604,6 +1707,10 @@ function handleTasks(method, params, body) {
             logActivity(db, taskId, user.id, 'updated', `Updated ${otherChanges.join(', ')}`, null, null, now);
         }
 
+        if (subtaskDrafts !== null) {
+            reconcileTaskSubtasks(db, taskId, user.id, subtaskDrafts, now);
+        }
+
         saveDb(db);
         return {
             ok: true,
@@ -1621,11 +1728,247 @@ function handleTasks(method, params, body) {
         if (idx === -1) throw new ApiError('Task not found.', 404);
 
         db.tasks.splice(idx, 1);
+        db.subtasks = (db.subtasks || []).filter((s) => s.task_id !== taskId);
         db.notes = db.notes.filter((n) => n.task_id !== taskId);
         db.activities = db.activities.filter((a) => a.task_id !== taskId);
         saveDb(db);
 
         return { ok: true, deleted_id: taskId, message: 'Task permanently deleted.' };
+    }
+
+    throw new ApiError('Method not allowed.', 405);
+}
+
+function validateSubtaskDrafts(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const cleaned = [];
+    for (const item of rawList) {
+        if (!item || typeof item !== 'object') continue;
+        const title = cleanText(item.title, 255);
+        const existingId = item.id !== undefined && item.id !== null && item.id !== '' ? Number(item.id) : null;
+        if (!title) {
+            if (existingId) throw new ApiError('Sub-task title cannot be empty.', 422);
+            continue;
+        }
+        const rawDue = String(item.due_date ?? '');
+        if (!isValidDateInput(rawDue)) {
+            throw new ApiError(`Sub-task "${title}" has an invalid due date.`, 422);
+        }
+        cleaned.push({
+            id: existingId,
+            title,
+            done: Boolean(item.done),
+            due_date: validateDateYmd(rawDue),
+            note: cleanText(item.note ?? '', 1000, true) || null,
+        });
+    }
+    return cleaned;
+}
+
+function createSubtaskRecord(db, taskId, userId, input, sortOrder, now, logIt = true) {
+    db.subtasks = Array.isArray(db.subtasks) ? db.subtasks : [];
+    const title = cleanText(input.title, 255);
+    if (!title) throw new ApiError('Sub-task title is required.', 422);
+
+    const rawDue = String(input.due_date ?? '');
+    if (!isValidDateInput(rawDue)) throw new ApiError('Sub-task due date must be a valid YYYY-MM-DD date.', 422);
+    const dueDate = validateDateYmd(rawDue);
+    const note = cleanText(input.note ?? '', 1000, true) || null;
+    const done = Boolean(input.done);
+
+    const subId = db.nextIds.subtask++;
+    const record = {
+        id: subId,
+        task_id: taskId,
+        user_id: userId,
+        title,
+        done,
+        due_date: dueDate,
+        note,
+        sort_order: sortOrder,
+        created_at: now,
+        updated_at: now,
+        completed_at: done ? now : null,
+    };
+    db.subtasks.push(record);
+    if (logIt) {
+        logActivity(db, taskId, userId, 'subtask_added', 'Added sub-task', null, title.slice(0, 140), now);
+    }
+    return record;
+}
+
+function applySubtaskUpdate(db, existing, patch, userId, now) {
+    const title = 'title' in patch ? cleanText(patch.title, 255) : existing.title;
+    if (!title) throw new ApiError('Sub-task title cannot be empty.', 422);
+
+    let dueDate = existing.due_date ?? null;
+    if ('due_date' in patch) {
+        const rawDue = String(patch.due_date ?? '');
+        if (!isValidDateInput(rawDue)) throw new ApiError('Sub-task due date must be a valid YYYY-MM-DD date.', 422);
+        dueDate = validateDateYmd(rawDue);
+    }
+
+    const note = 'note' in patch ? (cleanText(patch.note ?? '', 1000, true) || null) : (existing.note ?? null);
+    const done = 'done' in patch ? Boolean(patch.done) : Boolean(existing.done);
+    const sortOrder = 'sort_order' in patch && Number.isFinite(Number(patch.sort_order))
+        ? Number(patch.sort_order)
+        : existing.sort_order;
+
+    const oldTitle = existing.title;
+    const oldDone = Boolean(existing.done);
+    const oldDue = existing.due_date ?? null;
+    const oldNote = existing.note ?? null;
+
+    existing.title = title;
+    existing.due_date = dueDate;
+    existing.note = note;
+    existing.done = done;
+    existing.sort_order = sortOrder;
+    existing.updated_at = now;
+    if (done !== oldDone) {
+        existing.completed_at = done ? now : null;
+        logActivity(
+            db,
+            existing.task_id,
+            userId,
+            done ? 'subtask_completed' : 'subtask_reopened',
+            done ? `Completed sub-task: ${title.slice(0, 100)}` : `Reopened sub-task: ${title.slice(0, 100)}`,
+            oldDone ? 'Done' : 'Pending',
+            done ? 'Done' : 'Pending',
+            now
+        );
+    }
+    if (oldTitle !== title || oldDue !== dueDate || oldNote !== note) {
+        logActivity(db, existing.task_id, userId, 'subtask_updated', `Updated sub-task: ${title.slice(0, 100)}`, null, null, now);
+    }
+    return existing;
+}
+
+function reconcileTaskSubtasks(db, taskId, userId, drafts, now) {
+    db.subtasks = Array.isArray(db.subtasks) ? db.subtasks : [];
+    const existingForTask = db.subtasks.filter((s) => s.task_id === taskId && s.user_id === userId);
+    const existingMap = new Map(existingForTask.map((s) => [s.id, s]));
+    const keptIds = new Set();
+
+    drafts.forEach((draft, idx) => {
+        const order = idx + 1;
+        if (draft.id && existingMap.has(draft.id)) {
+            keptIds.add(draft.id);
+            applySubtaskUpdate(
+                db,
+                existingMap.get(draft.id),
+                {
+                    title: draft.title,
+                    done: draft.done,
+                    due_date: draft.due_date || '',
+                    note: draft.note || '',
+                    sort_order: order,
+                },
+                userId,
+                now
+            );
+        } else {
+            const created = createSubtaskRecord(db, taskId, userId, draft, order, now, true);
+            keptIds.add(created.id);
+        }
+    });
+
+    const removed = existingForTask.filter((s) => !keptIds.has(s.id));
+    if (removed.length > 0) {
+        const removedSet = new Set(removed.map((s) => s.id));
+        db.subtasks = db.subtasks.filter((s) => !removedSet.has(s.id));
+        for (const r of removed) {
+            logActivity(db, taskId, userId, 'subtask_deleted', `Removed sub-task: ${r.title.slice(0, 100)}`, r.title.slice(0, 140), null, now);
+        }
+    }
+}
+
+function handleSubtasks(method, params, body) {
+    const db = loadDb();
+    const user = requireAuthUser(db);
+    const tz = safeTimezone(db.settings.app_timezone);
+    db.subtasks = Array.isArray(db.subtasks) ? db.subtasks : [];
+
+    if (method === 'GET') {
+        const taskId = Number(params.task_id);
+        if (!Number.isInteger(taskId) || taskId <= 0) {
+            throw new ApiError('Valid task_id is required.', 422);
+        }
+        const task = db.tasks.find((t) => t.id === taskId && t.user_id === user.id);
+        if (!task) throw new ApiError('Task not found.', 404);
+
+        const subtasks = sortSubtasksList(db.subtasks.filter((s) => s.task_id === taskId && s.user_id === user.id)).map((s) =>
+            formatSubtask(s, tz)
+        );
+        return { ok: true, subtasks };
+    }
+
+    if (method === 'POST') {
+        const taskId = Number(body.task_id ?? params.task_id);
+        if (!Number.isInteger(taskId) || taskId <= 0) {
+            throw new ApiError('Valid task_id is required.', 422);
+        }
+        const task = db.tasks.find((t) => t.id === taskId && t.user_id === user.id);
+        if (!task) throw new ApiError('Parent task not found.', 404);
+
+        const existingForTask = db.subtasks.filter((s) => s.task_id === taskId && s.user_id === user.id);
+        const nextOrder = existingForTask.reduce((max, s) => Math.max(max, Number(s.sort_order) || 0), 0) + 1;
+        const now = nowIso();
+        const record = createSubtaskRecord(db, taskId, user.id, body, nextOrder, now, true);
+        task.updated_at = now;
+        saveDb(db);
+
+        return {
+            ok: true,
+            message: 'Sub-task added.',
+            subtask: formatSubtask(record, tz),
+        };
+    }
+
+    if (method === 'PUT' || method === 'PATCH') {
+        const subId = Number(body.id ?? params.id);
+        if (!Number.isInteger(subId) || subId <= 0) {
+            throw new ApiError('Valid sub-task ID is required.', 422);
+        }
+        const existing = db.subtasks.find((s) => s.id === subId && s.user_id === user.id);
+        if (!existing) throw new ApiError('Sub-task not found.', 404);
+
+        const task = db.tasks.find((t) => t.id === existing.task_id && t.user_id === user.id);
+        if (!task) throw new ApiError('Parent task not found.', 404);
+
+        const now = nowIso();
+        applySubtaskUpdate(db, existing, body, user.id, now);
+        task.updated_at = now;
+        saveDb(db);
+
+        return {
+            ok: true,
+            message: 'done' in body && Object.keys(body).length <= 2
+                ? (existing.done ? 'Sub-task marked done.' : 'Sub-task reopened.')
+                : 'Sub-task updated.',
+            subtask: formatSubtask(existing, tz),
+        };
+    }
+
+    if (method === 'DELETE') {
+        const subId = Number(params.id ?? body.id);
+        if (!Number.isInteger(subId) || subId <= 0) {
+            throw new ApiError('Valid sub-task ID is required.', 422);
+        }
+        const idx = db.subtasks.findIndex((s) => s.id === subId && s.user_id === user.id);
+        if (idx === -1) throw new ApiError('Sub-task not found.', 404);
+
+        const removed = db.subtasks[idx];
+        db.subtasks.splice(idx, 1);
+        const task = db.tasks.find((t) => t.id === removed.task_id && t.user_id === user.id);
+        const now = nowIso();
+        if (task) {
+            task.updated_at = now;
+            logActivity(db, task.id, user.id, 'subtask_deleted', `Removed sub-task: ${removed.title.slice(0, 100)}`, removed.title.slice(0, 140), null, now);
+        }
+        saveDb(db);
+
+        return { ok: true, deleted_id: subId, message: 'Sub-task deleted.' };
     }
 
     throw new ApiError('Method not allowed.', 405);
@@ -2302,6 +2645,9 @@ export async function handleLocalApi(path, options = {}) {
     }
     if (cleanPath === 'api/tasks.php') {
         return handleTasks(upperMethod, mergedParams, reqBody);
+    }
+    if (cleanPath === 'api/subtasks.php') {
+        return handleSubtasks(upperMethod, mergedParams, reqBody);
     }
     if (cleanPath === 'api/notes.php') {
         return handleNotes(upperMethod, mergedParams, reqBody);

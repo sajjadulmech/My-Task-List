@@ -65,6 +65,8 @@ export const ICONS = {
     close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
     calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     arrowUpDown: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>`,
+    chevronDown: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`,
+    listChecks: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>`,
     inbox: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
 };
 
@@ -146,6 +148,125 @@ export function prioritySelectClass(priority) {
 export function priorityRowClass(priority) {
     const p = normalizePriorityValue(priority) || 'Regular';
     return PRIORITY_META[p].rowClass;
+}
+
+export function subtaskToggleBtnHtml(task, isExpanded = false, { allowEmpty = true } = {}) {
+    const total = Number(task.subtask_count ?? (task.subtasks?.length || 0));
+    const done = Number(task.subtask_done_count ?? 0);
+    if (!allowEmpty && total === 0) return '';
+
+    const allDone = total > 0 && done === total;
+    const label = total > 0 ? `Sub-tasks ${done}/${total}` : 'Sub-tasks';
+    const cls = [
+        'subtask-toggle-btn',
+        total > 0 ? 'has-subtasks' : 'is-empty',
+        allDone ? 'is-all-done' : '',
+        isExpanded ? 'is-expanded' : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    return `
+        <button type="button" class="${cls}" data-subtask-toggle="${task.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="${isExpanded ? 'Hide sub-tasks' : 'Show sub-tasks'}">
+            ${ICONS.listChecks}
+            <span>${escapeHtml(label)}</span>
+            <span class="subtask-toggle-btn__chevron">${ICONS.chevronDown}</span>
+        </button>
+    `;
+}
+
+export function subtaskPanelHtml(task, { tz = 'Asia/Dhaka', readOnly = false, editingSubtaskId = null, showHeader = true } = {}) {
+    const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+    const total = subtasks.length;
+    const doneCount = subtasks.reduce((acc, s) => acc + (s.done ? 1 : 0), 0);
+
+    const itemsHtml =
+        total === 0
+            ? `<div class="subtask-empty">${readOnly ? 'No sub-tasks recorded.' : 'No sub-tasks yet. Add one below.'}</div>`
+            : `<ul class="subtask-list">
+                ${subtasks
+                    .map((s) => {
+                        if (!readOnly && Number(editingSubtaskId) === Number(s.id)) {
+                            return `
+                                <li class="subtask-item subtask-item--editing" data-subtask-id="${s.id}">
+                                    <form class="subtask-edit-form" data-subtask-edit-form="${s.id}">
+                                        <div class="subtask-edit-form__row">
+                                            <input type="text" class="input" name="title" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." required>
+                                            <input type="date" class="input subtask-edit-form__date" name="due_date" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task due date">
+                                        </div>
+                                        <div class="subtask-edit-form__row">
+                                            <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional note...">
+                                            <div class="subtask-edit-form__actions">
+                                                <button type="button" class="btn btn--secondary btn--xs" data-subtask-cancel-edit="${s.id}">Cancel</button>
+                                                <button type="submit" class="btn btn--primary btn--xs">Save</button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </li>
+                            `;
+                        }
+
+                        const overdue = !readOnly && isDueOverdue(s.due_date, s.done ? 'Completed' : 'In Progress', tz);
+                        return `
+                            <li class="subtask-item ${s.done ? 'is-done' : ''}" data-subtask-id="${s.id}">
+                                <label class="subtask-item__check-wrap">
+                                    <input type="checkbox" class="subtask-check" data-subtask-check="${s.id}" data-task-id="${task.id}" ${s.done ? 'checked' : ''} ${readOnly ? 'disabled' : ''} aria-label="Mark '${escapeHtml(s.title)}' ${s.done ? 'pending' : 'done'}">
+                                    <span class="subtask-item__body">
+                                        <span class="subtask-item__title">${escapeHtml(s.title)}</span>
+                                        ${
+                                            s.due_date_formatted || s.note
+                                                ? `<span class="subtask-item__meta">
+                                                    ${s.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(s.due_date_formatted)}</span>` : ''}
+                                                    ${s.note ? `<span class="subtask-item__note">${escapeHtml(s.note)}</span>` : ''}
+                                                   </span>`
+                                                : ''
+                                        }
+                                    </span>
+                                </label>
+                                ${
+                                    !readOnly
+                                        ? `<div class="subtask-item__actions">
+                                            <button type="button" class="icon-btn" data-subtask-edit="${s.id}" data-task-id="${task.id}" title="Edit sub-task" aria-label="Edit sub-task ${escapeHtml(s.title)}">${ICONS.edit}</button>
+                                            <button type="button" class="icon-btn icon-btn--danger" data-subtask-delete="${s.id}" data-task-id="${task.id}" title="Delete sub-task" aria-label="Delete sub-task ${escapeHtml(s.title)}">${ICONS.trash}</button>
+                                           </div>`
+                                        : ''
+                                }
+                            </li>
+                        `;
+                    })
+                    .join('')}
+               </ul>`;
+
+    const quickAddHtml = readOnly
+        ? ''
+        : `
+            <form class="subtask-quick-add" data-subtask-add-form="${task.id}">
+                <div class="subtask-quick-add__main">
+                    <input type="text" class="input subtask-quick-add__title" name="title" maxlength="255" placeholder="Add a sub-task under this task..." aria-label="New sub-task title" required>
+                    <button type="button" class="btn btn--ghost btn--xs" data-subtask-opts-toggle aria-expanded="false" title="Add optional due date or note">+ Details</button>
+                    <button type="submit" class="btn btn--primary btn--xs">${ICONS.plus}<span>Add</span></button>
+                </div>
+                <div class="subtask-quick-add__extras hidden">
+                    <input type="date" class="input" name="due_date" aria-label="Sub-task due date (optional)">
+                    <input type="text" class="input" name="note" maxlength="1000" placeholder="Optional short note..." aria-label="Sub-task note (optional)">
+                </div>
+            </form>
+        `;
+
+    return `
+        <div class="subtask-panel" data-subtask-panel="${task.id}">
+            ${
+                showHeader
+                    ? `<div class="subtask-panel__header">
+                        <span class="subtask-panel__title">${ICONS.listChecks}<span>Sub-tasks</span></span>
+                        <span class="count-pill ${total > 0 && doneCount === total ? 'count-pill--done' : ''}">${doneCount}/${total} done</span>
+                       </div>`
+                    : ''
+            }
+            ${itemsHtml}
+            ${quickAddHtml}
+        </div>
+    `;
 }
 
 export function showToast(message, type = 'info') {
