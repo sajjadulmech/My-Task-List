@@ -298,7 +298,7 @@ function mountActiveTaskBoard(
 
                     <div class="sort-group">
                         <select id="active-sort-select" class="select" aria-label="Sort tasks by">
-                            <option value="priority" ${f.sort === 'priority' ? 'selected' : ''}>Sort: Priority</option>
+                            <option value="priority" ${f.sort === 'priority' ? 'selected' : ''}>Sort: Status &amp; Priority</option>
                             <option value="start_date" ${f.sort === 'start_date' ? 'selected' : ''}>Sort: Start Date</option>
                             <option value="updated_at" ${f.sort === 'updated_at' ? 'selected' : ''}>Sort: Recently Updated</option>
                             <option value="title" ${f.sort === 'title' ? 'selected' : ''}>Sort: Alphabetical</option>

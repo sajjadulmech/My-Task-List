@@ -832,14 +832,14 @@ function compareTasks(a, b, sort, dir, isArchive = false) {
         return (a.id - b.id) * asc;
     }
 
-    // Default: priority
-    const pCmp = (prioRank(a.priority) - prioRank(b.priority)) * asc;
-    if (pCmp !== 0) return pCmp;
-
-    if (!isArchive && dir === 'asc') {
+    // Default: status (In Progress -> Not Started -> On Hold) then priority (Highest -> High -> Regular -> Low)
+    if (!isArchive) {
         const sCmp = (statusOrder[a.status] || 9) - (statusOrder[b.status] || 9);
         if (sCmp !== 0) return sCmp;
     }
+
+    const pCmp = (prioRank(a.priority) - prioRank(b.priority)) * asc;
+    if (pCmp !== 0) return pCmp;
     if (isArchive) {
         const cCmp = (b.completed_at || '').localeCompare(a.completed_at || '');
         if (cCmp !== 0) return cCmp;
