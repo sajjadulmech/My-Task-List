@@ -321,7 +321,7 @@ function mountActiveTaskBoard(
                             <button type="button" class="btn btn--xs ${f.priority === 'High' && !f.status ? 'btn--primary' : 'btn--secondary'}" data-qfilter="high">High</button>
                             <button type="button" class="btn btn--xs ${f.status === 'In Progress' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="in_progress">In Progress</button>
                             <button type="button" class="btn btn--xs ${f.status === 'Not Started' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="not_started">Not Started</button>
-                            <button type="button" class="btn btn--xs ${f.status === 'On Hold' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="on_hold">On Hold</button>
+                            ${excludeOnHold ? '' : `<button type="button" class="btn btn--xs ${f.status === 'On Hold' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="on_hold">On Hold</button>`}
                            </div>`
                         : ''
                 }
@@ -889,6 +889,7 @@ export function renderActiveTasksView(mainEl, state, handlers) {
     return mountActiveTaskBoard(mountEl, state, {
         title: 'All Ongoing Tasks',
         showQuickPills: true,
+        excludeOnHold: true,
         onRefreshAll: handlers.refreshAll,
     });
 }

@@ -1383,6 +1383,8 @@ function computeUserTaskMetrics(db, userId, tz, localNow) {
             if (t.completed_ym) {
                 dbMonthMap.set(t.completed_ym, (dbMonthMap.get(t.completed_ym) || 0) + 1);
             }
+        } else if (t.status === 'On Hold') {
+            onHold++;
         } else {
             totalActive++;
             if (t.priority === 'Highest') highestActive++;
@@ -1392,7 +1394,6 @@ function computeUserTaskMetrics(db, userId, tz, localNow) {
 
             if (t.status === 'In Progress') inProgress++;
             else if (t.status === 'Not Started') notStarted++;
-            else if (t.status === 'On Hold') onHold++;
 
             const catName = (t.category_id && catMap.get(t.category_id)) || 'Uncategorized';
             catCounts.set(catName, (catCounts.get(catName) || 0) + 1);
@@ -1414,7 +1415,7 @@ function computeUserTaskMetrics(db, userId, tz, localNow) {
             if (subYm) {
                 dbMonthMap.set(subYm, (dbMonthMap.get(subYm) || 0) + 1);
             }
-        } else if (parent.status !== 'Completed') {
+        } else if (parent.status !== 'Completed' && parent.status !== 'On Hold') {
             totalActive++;
         }
     }
