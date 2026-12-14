@@ -1383,7 +1383,7 @@ input[type="file"].input {
 }
 
 .col-actions {
-    width: 116px;
+    width: 146px;
     text-align: right;
     white-space: nowrap;
 }
@@ -1506,6 +1506,38 @@ input[type="file"].input {
     height: 14px;
 }
 
+.row-action-spacer {
+    display: inline-block;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.row-subtask-toggle {
+    color: var(--accent-ink);
+    background-color: var(--accent-primary-tint);
+    border-color: var(--accent-primary-border);
+}
+
+.row-subtask-toggle:hover {
+    background-color: var(--accent-primary-soft);
+    color: var(--accent-ink-strong);
+}
+
+.row-subtask-toggle.is-all-done {
+    color: var(--green-ink);
+    background-color: var(--green-bg);
+    border-color: var(--green-border);
+}
+
+.row-subtask-toggle svg {
+    transition: transform var(--transition-fast);
+}
+
+.row-subtask-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
 .row-more-btn[aria-expanded="true"] {
     background-color: var(--bg-subtle);
     color: var(--ink-primary);
@@ -1548,6 +1580,17 @@ input[type="file"].input {
     width: 15px;
     height: 15px;
     flex-shrink: 0;
+}
+
+.row-action-menu__item--subtask {
+    color: var(--accent-ink-strong);
+}
+
+.row-action-menu__item--subtask:hover,
+.row-action-menu__item--subtask:focus-visible {
+    background-color: var(--accent-primary-tint);
+    color: var(--accent-ink-strong);
+    outline: none;
 }
 
 .row-action-menu__item--done {

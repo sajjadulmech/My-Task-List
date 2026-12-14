@@ -13,6 +13,7 @@ import {
     openCompleteConfirmModal,
     openDeleteConfirmModal,
     openQuickNoteModal,
+    openQuickSubtaskModal,
     openReopenConfirmModal,
     openTaskDetailDrawer,
     openTaskFormModal,
@@ -76,10 +77,10 @@ function closeActiveRowMenu({ restoreFocus = false } = {}) {
 }
 
 /**
- * Opens a fixed-position action menu for an active task row (Mark as Done / Delete),
+ * Opens a fixed-position action menu for an active task row (Add Sub-task / Mark as Done / Delete),
  * anchored to the trigger button so it is never clipped by table scroll containers.
  */
-function toggleRowActionMenu(triggerBtn, { onDone, onDelete }) {
+function toggleRowActionMenu(triggerBtn, { onAddSubtask, onDone, onDelete }) {
     const isSameTrigger = triggerBtn.getAttribute('aria-expanded') === 'true';
     closeActiveRowMenu();
     if (isSameTrigger) return;
@@ -89,6 +90,10 @@ function toggleRowActionMenu(triggerBtn, { onDone, onDelete }) {
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', 'Task actions');
     menu.innerHTML = `
+        <button type="button" class="row-action-menu__item row-action-menu__item--subtask" role="menuitem" data-menu-choice="subtask">
+            ${ICONS.plus}
+            <span>Add Sub-task</span>
+        </button>
         <button type="button" class="row-action-menu__item row-action-menu__item--done" role="menuitem" data-menu-choice="done">
             ${ICONS.check}
             <span>Mark as Done</span>
@@ -160,6 +165,10 @@ function toggleRowActionMenu(triggerBtn, { onDone, onDelete }) {
         }
     };
 
+    menu.querySelector('[data-menu-choice="subtask"]')?.addEventListener('click', () => {
+        closeActiveRowMenu();
+        onAddSubtask();
+    });
     menu.querySelector('[data-menu-choice="done"]')?.addEventListener('click', () => {
         closeActiveRowMenu();
         onDone();
@@ -379,6 +388,16 @@ function mountActiveTaskBoard(
         }
 
         const tz = state.settings?.app_timezone || 'Asia/Dhaka';
+        const rowSubtaskArrowHtml = (t, isExpanded) => {
+            const total = Number(t.subtask_count || 0);
+            if (total === 0) {
+                return `<span class="row-action-spacer" aria-hidden="true"></span>`;
+            }
+            const done = Number(t.subtask_done_count || 0);
+            const allDone = done === total;
+            return `<button type="button" class="icon-btn row-subtask-toggle ${allDone ? 'is-all-done' : ''}" data-subtask-toggle="${t.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="${isExpanded ? 'Hide sub-tasks' : `Show sub-tasks (${done}/${total})`}" aria-label="${isExpanded ? 'Hide' : 'Show'} sub-tasks for ${escapeHtml(t.title)} (${done} of ${total} done)">${ICONS.chevronDown}</button>`;
+        };
+
         const desktopRows = tasks
             .map((t) => {
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
@@ -388,11 +407,14 @@ function mountActiveTaskBoard(
                 <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}" data-task-id="${t.id}">
                     <td class="col-task-name">
                         <button type="button" class="task-title-btn" data-action="view" data-id="${t.id}">${escapeHtml(t.title)}</button>
-                        <div class="task-submeta">
-                            ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
-                            ${t.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(t.due_date_formatted)}</span>` : ''}
-                            ${subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: true })}
-                        </div>
+                        ${
+                            t.category_name || t.due_date_formatted
+                                ? `<div class="task-submeta">
+                                    ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
+                                    ${t.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(t.due_date_formatted)}</span>` : ''}
+                                   </div>`
+                                : ''
+                        }
                     </td>
                     <td class="col-priority">${inlinePriorityControlHtml(t)}</td>
                     <td class="col-status">${inlineStatusControlHtml(t)}</td>
@@ -411,7 +433,8 @@ function mountActiveTaskBoard(
                             <button type="button" class="icon-btn" data-action="note" data-id="${t.id}" title="Add Progress Note" aria-label="Add note to ${escapeHtml(t.title)}">${ICONS.note}</button>
                             <button type="button" class="icon-btn" data-action="view" data-id="${t.id}" title="View Details & History" aria-label="View details for ${escapeHtml(t.title)}">${ICONS.eye}</button>
                             <button type="button" class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit Task" aria-label="Edit ${escapeHtml(t.title)}">${ICONS.edit}</button>
-                            <button type="button" class="icon-btn row-more-btn" data-action="more" data-id="${t.id}" title="Mark as Done or Delete" aria-label="More actions for ${escapeHtml(t.title)}" aria-haspopup="menu" aria-expanded="false">${ICONS.moreVertical}</button>
+                            <button type="button" class="icon-btn row-more-btn" data-action="more" data-id="${t.id}" title="Add Sub-task, Mark as Done, or Delete" aria-label="More actions for ${escapeHtml(t.title)}" aria-haspopup="menu" aria-expanded="false">${ICONS.moreVertical}</button>
+                            ${rowSubtaskArrowHtml(t, isExpanded)}
                         </div>
                     </td>
                 </tr>
@@ -430,6 +453,7 @@ function mountActiveTaskBoard(
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
                 const isExpanded = expandedSubtaskTaskIds.has(t.id);
                 const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
+                const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
                 return `
                 <article class="task-card ${priorityRowClass(t.priority)}" data-task-id="${t.id}">
                     <div class="task-card__top">
@@ -451,9 +475,7 @@ function mountActiveTaskBoard(
 
                     ${renderCardNoteHtml(t, { showMeta: true })}
 
-                    <div class="task-card__submeta">
-                        ${subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: true })}
-                    </div>
+                    ${toggleBtn ? `<div class="task-card__submeta">${toggleBtn}</div>` : ''}
 
                     ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: true }) : ''}
 
@@ -461,6 +483,7 @@ function mountActiveTaskBoard(
                         <button type="button" class="btn btn--success btn--sm" data-action="complete" data-id="${t.id}">${ICONS.check}<span>Mark Done</span></button>
                         <button type="button" class="btn btn--secondary btn--sm" data-action="note" data-id="${t.id}">${ICONS.note}<span>+ Note</span></button>
                         <div class="task-card__actions-row">
+                            <button type="button" class="btn btn--ghost btn--sm" data-action="add-subtask" data-id="${t.id}">${ICONS.plus}<span>Sub-task</span></button>
                             <button type="button" class="btn btn--ghost btn--sm" data-action="view" data-id="${t.id}">${ICONS.eye}<span>Details</span></button>
                             <button type="button" class="btn btn--ghost btn--sm" data-action="edit" data-id="${t.id}">${ICONS.edit}<span>Edit</span></button>
                             <button type="button" class="btn btn--danger-outline btn--sm" data-action="delete" data-id="${t.id}">${ICONS.trash}<span>Delete</span></button>
@@ -575,6 +598,8 @@ function mountActiveTaskBoard(
                     });
                 } else if (action === 'note') {
                     openQuickNoteModal({ task, onAdded: onRefreshAll });
+                } else if (action === 'add-subtask') {
+                    openQuickSubtaskModal({ task, onAdded: onRefreshAll });
                 } else if (action === 'edit') {
                     openTaskFormModal({
                         task,
@@ -590,6 +615,7 @@ function mountActiveTaskBoard(
                     });
                 } else if (action === 'more') {
                     toggleRowActionMenu(btn, {
+                        onAddSubtask: () => openQuickSubtaskModal({ task, onAdded: onRefreshAll }),
                         onDone: () =>
                             openCompleteConfirmModal({
                                 task,
@@ -1223,7 +1249,12 @@ export async function renderHistoryView(mainEl, state, handlers) {
                 const desktopRows = tasks
                     .map((t) => {
                         const isExpanded = expandedSubtaskTaskIds.has(t.id);
-                        const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
+                        const totalSubs = Number(t.subtask_count || 0);
+                        const doneSubs = Number(t.subtask_done_count || 0);
+                        const historyArrowHtml =
+                            totalSubs > 0
+                                ? `<button type="button" class="icon-btn row-subtask-toggle ${doneSubs === totalSubs ? 'is-all-done' : ''}" data-subtask-toggle="${t.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="${isExpanded ? 'Hide sub-tasks' : `Show sub-tasks (${doneSubs}/${totalSubs})`}" aria-label="${isExpanded ? 'Hide' : 'Show'} sub-tasks for ${escapeHtml(t.title)}">${ICONS.chevronDown}</button>`
+                                : `<span class="row-action-spacer" aria-hidden="true"></span>`;
                         return `
                     <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}">
                         <td class="col-task-name">
@@ -1231,7 +1262,6 @@ export async function renderHistoryView(mainEl, state, handlers) {
                             <div class="task-submeta">
                                 ${statusBadgeHtml('Completed')}
                                 ${t.category_name ? `<span class="category-tag">${escapeHtml(t.category_name)}</span>` : ''}
-                                ${toggleBtn}
                             </div>
                         </td>
                         <td class="col-priority">${priorityBadgeHtml(t.priority)}</td>
@@ -1248,6 +1278,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                                 <button type="button" class="btn btn--secondary btn--xs" data-haction="reopen" data-id="${t.id}" title="Reopen to Active Tasks">${ICONS.rotateCcw}<span>Reopen</span></button>
                                 <button type="button" class="icon-btn" data-haction="view" data-id="${t.id}" title="View Full History" aria-label="View details for ${escapeHtml(t.title)}">${ICONS.eye}</button>
                                 <button type="button" class="icon-btn icon-btn--danger" data-haction="delete" data-id="${t.id}" title="Delete Permanently" aria-label="Delete ${escapeHtml(t.title)}">${ICONS.trash}</button>
+                                ${historyArrowHtml}
                             </div>
                         </td>
                     </tr>

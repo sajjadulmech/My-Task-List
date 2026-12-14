@@ -711,6 +711,95 @@ export function openQuickNoteModal({ task, onAdded }) {
     });
 }
 
+export function openQuickSubtaskModal({ task, onAdded }) {
+    const html = `
+        <div class="modal__header">
+            <h2 class="modal__title">Add Sub-task</h2>
+            <button type="button" class="icon-btn" data-modal-close aria-label="Close modal">${ICONS.close}</button>
+        </div>
+        <form id="quick-subtask-form">
+            <div class="modal__body">
+                <div>
+                    <div style="font-weight:700;color:var(--ink-primary);margin-bottom:6px;overflow-wrap:anywhere;">${escapeHtml(task.title)}</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        ${priorityBadgeHtml(task.priority)}
+                        ${statusBadgeHtml(task.status)}
+                        ${
+                            (task.subtask_count || 0) > 0
+                                ? `<span class="count-pill">${task.subtask_done_count || 0}/${task.subtask_count} sub-tasks</span>`
+                                : ''
+                        }
+                    </div>
+                </div>
+                <div id="qs-error" class="alert alert--danger hidden" role="alert"></div>
+                <div class="field">
+                    <label class="field__label" for="qs-title">Sub-task Title<span class="field__required">*</span></label>
+                    <input class="input" id="qs-title" name="title" type="text" maxlength="255" placeholder="e.g. Finalize fixture drawing..." required>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="qs-due">Due Date (Optional)</label>
+                    <input class="input" id="qs-due" name="due_date" type="date">
+                </div>
+                <div class="field">
+                    <label class="field__label" for="qs-note">Short Note (Optional)</label>
+                    <input class="input" id="qs-note" name="note" type="text" maxlength="1000" placeholder="Optional details or remarks...">
+                </div>
+            </div>
+            <div class="modal__footer">
+                <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+                <button type="submit" id="qs-submit-btn" class="btn btn--primary">${ICONS.plus}<span>Add Sub-task</span></button>
+            </div>
+        </form>
+    `;
+
+    openModalShell(html, {
+        small: true,
+        onMount: (root, close) => {
+            const titleEl = root.querySelector('#qs-title');
+            titleEl?.focus();
+            const dueEl = root.querySelector('#qs-due');
+            const noteEl = root.querySelector('#qs-note');
+            const errBox = root.querySelector('#qs-error');
+            const submitBtn = root.querySelector('#qs-submit-btn');
+
+            root.querySelector('#quick-subtask-form')?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                errBox.classList.add('hidden');
+                const title = titleEl.value.trim();
+                if (!title) {
+                    errBox.textContent = 'Please enter a sub-task title.';
+                    errBox.classList.remove('hidden');
+                    titleEl.focus();
+                    return;
+                }
+
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Adding...';
+
+                try {
+                    const res = await apiRequest('api/subtasks.php', {
+                        method: 'POST',
+                        body: {
+                            task_id: task.id,
+                            title,
+                            due_date: dueEl?.value || '',
+                            note: noteEl?.value || '',
+                        },
+                    });
+                    close();
+                    showToast('Sub-task added.', 'success');
+                    if (onAdded) onAdded(res.subtask);
+                } catch (err) {
+                    errBox.textContent = err.message;
+                    errBox.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `${ICONS.plus}<span>Add Sub-task</span>`;
+                }
+            });
+        },
+    });
+}
+
 export function openCompleteConfirmModal({ task, currentMonthLabel, onConfirmed }) {
     const totalSubs = Number(task.subtask_count ?? (task.subtasks?.length || 0));
     const doneSubs = Number(task.subtask_done_count ?? 0);
