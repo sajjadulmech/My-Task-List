@@ -175,14 +175,17 @@ export function subtaskToggleBtnHtml(task, isExpanded = false, { allowEmpty = tr
     `;
 }
 
-export function subtaskPanelHtml(task, { tz = 'Asia/Dhaka', readOnly = false, editingSubtaskId = null, showHeader = true } = {}) {
+export function subtaskPanelHtml(
+    task,
+    { tz = 'Asia/Dhaka', readOnly = false, editingSubtaskId = null, showHeader = false, showQuickAdd = false } = {}
+) {
     const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
     const total = subtasks.length;
     const doneCount = subtasks.reduce((acc, s) => acc + (s.done ? 1 : 0), 0);
 
     const itemsHtml =
         total === 0
-            ? `<div class="subtask-empty">${readOnly ? 'No sub-tasks recorded.' : 'No sub-tasks yet. Add one below.'}</div>`
+            ? `<div class="subtask-empty">${readOnly ? 'No sub-tasks recorded.' : showQuickAdd ? 'No sub-tasks yet. Add one below.' : 'No sub-tasks yet.'}</div>`
             : `<ul class="subtask-list">
                 ${subtasks
                     .map((s) => {
@@ -237,9 +240,10 @@ export function subtaskPanelHtml(task, { tz = 'Asia/Dhaka', readOnly = false, ed
                     .join('')}
                </ul>`;
 
-    const quickAddHtml = readOnly
-        ? ''
-        : `
+    const quickAddHtml =
+        readOnly || !showQuickAdd
+            ? ''
+            : `
             <form class="subtask-quick-add" data-subtask-add-form="${task.id}">
                 <div class="subtask-quick-add__main">
                     <input type="text" class="input subtask-quick-add__title" name="title" maxlength="255" placeholder="Add a sub-task under this task..." aria-label="New sub-task title" required>

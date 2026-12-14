@@ -1347,12 +1347,7 @@ async function handleAuth(action, method, body) {
     throw new ApiError('Unknown auth action.', 400);
 }
 
-function handleDashboard() {
-    const db = loadDb();
-    const user = requireAuthUser(db);
-    const tz = safeTimezone(db.settings.app_timezone);
-    const localNow = getLocalParts(new Date(), tz);
-
+function computeUserTaskMetrics(db, userId, tz, localNow) {
     let totalCreated = 0;
     let totalActive = 0;
     let highestActive = 0;
@@ -1365,12 +1360,23 @@ function handleDashboard() {
     let completedThisMonth = 0;
     let totalCompleted = 0;
 
+    const catMap = new Map(db.categories.map((c) => [c.id, c.name]));
+    const catCounts = new Map();
+    const dbMonthMap = new Map();
+    const completed = [];
+    const userTaskById = new Map();
+
     for (const t of db.tasks) {
-        if (t.user_id !== user.id) continue;
+        if (t.user_id !== userId) continue;
+        userTaskById.set(t.id, t);
         totalCreated++;
         if (t.status === 'Completed') {
             totalCompleted++;
+            completed.push(t);
             if (t.completed_ym === localNow.ym) completedThisMonth++;
+            if (t.completed_ym) {
+                dbMonthMap.set(t.completed_ym, (dbMonthMap.get(t.completed_ym) || 0) + 1);
+            }
         } else {
             totalActive++;
             if (t.priority === 'Highest') highestActive++;
@@ -1381,8 +1387,56 @@ function handleDashboard() {
             if (t.status === 'In Progress') inProgress++;
             else if (t.status === 'Not Started') notStarted++;
             else if (t.status === 'On Hold') onHold++;
+
+            const catName = (t.category_id && catMap.get(t.category_id)) || 'Uncategorized';
+            catCounts.set(catName, (catCounts.get(catName) || 0) + 1);
         }
     }
+
+    // Sub-tasks count toward total ongoing/active and completed dashboard metrics
+    for (const s of db.subtasks || []) {
+        if (s.user_id !== userId) continue;
+        const parent = userTaskById.get(s.task_id);
+        if (!parent) continue;
+        totalCreated++;
+        if (s.done) {
+            totalCompleted++;
+            const subYm = s.completed_at
+                ? getLocalParts(new Date(s.completed_at), tz).ym
+                : parent.completed_ym || null;
+            if (subYm === localNow.ym) completedThisMonth++;
+            if (subYm) {
+                dbMonthMap.set(subYm, (dbMonthMap.get(subYm) || 0) + 1);
+            }
+        } else if (parent.status !== 'Completed') {
+            totalActive++;
+        }
+    }
+
+    return {
+        totalCreated,
+        totalActive,
+        highestActive,
+        highActive,
+        regularActive,
+        lowActive,
+        inProgress,
+        notStarted,
+        onHold,
+        completedThisMonth,
+        totalCompleted,
+        catCounts,
+        dbMonthMap,
+        completed,
+    };
+}
+
+function handleDashboard() {
+    const db = loadDb();
+    const user = requireAuthUser(db);
+    const tz = safeTimezone(db.settings.app_timezone);
+    const localNow = getLocalParts(new Date(), tz);
+    const m = computeUserTaskMetrics(db, user.id, tz, localNow);
 
     const categories = [...db.categories]
         .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
@@ -1391,17 +1445,17 @@ function handleDashboard() {
     return {
         ok: true,
         kpis: {
-            total_active: totalActive,
-            highest_active: highestActive,
-            high_active: highActive,
-            regular_active: regularActive,
-            low_active: lowActive,
-            in_progress: inProgress,
-            not_started: notStarted,
-            on_hold: onHold,
-            completed_this_month: completedThisMonth,
-            total_completed: totalCompleted,
-            total_created: totalCreated,
+            total_active: m.totalActive,
+            highest_active: m.highestActive,
+            high_active: m.highActive,
+            regular_active: m.regularActive,
+            low_active: m.lowActive,
+            in_progress: m.inProgress,
+            not_started: m.notStarted,
+            on_hold: m.onHold,
+            completed_this_month: m.completedThisMonth,
+            total_completed: m.totalCompleted,
+            total_created: m.totalCreated,
             current_ym: localNow.ym,
             current_month_label: formatYearMonthLabel(localNow.ym),
         },
@@ -2140,49 +2194,22 @@ function handleReports() {
     const user = requireAuthUser(db);
     const tz = safeTimezone(db.settings.app_timezone);
     const localNow = getLocalParts(new Date(), tz);
-
-    let totalCreated = 0;
-    let totalActive = 0;
-    let totalCompleted = 0;
-    let highestActive = 0;
-    let highActive = 0;
-    let regularActive = 0;
-    let lowActive = 0;
-    let inProgress = 0;
-    let notStarted = 0;
-    let onHold = 0;
-    let completedThisMonth = 0;
-
-    const catMap = new Map(db.categories.map((c) => [c.id, c.name]));
-    const catCounts = new Map();
-    const dbMonthMap = new Map();
-    const completed = [];
-
-    for (const t of db.tasks) {
-        if (t.user_id !== user.id) continue;
-        totalCreated++;
-        if (t.status === 'Completed') {
-            totalCompleted++;
-            completed.push(t);
-            if (t.completed_ym === localNow.ym) completedThisMonth++;
-            if (t.completed_ym) {
-                dbMonthMap.set(t.completed_ym, (dbMonthMap.get(t.completed_ym) || 0) + 1);
-            }
-        } else {
-            totalActive++;
-            if (t.priority === 'Highest') highestActive++;
-            else if (t.priority === 'High') highActive++;
-            else if (t.priority === 'Regular') regularActive++;
-            else if (t.priority === 'Low') lowActive++;
-
-            if (t.status === 'In Progress') inProgress++;
-            else if (t.status === 'Not Started') notStarted++;
-            else if (t.status === 'On Hold') onHold++;
-
-            const catName = (t.category_id && catMap.get(t.category_id)) || 'Uncategorized';
-            catCounts.set(catName, (catCounts.get(catName) || 0) + 1);
-        }
-    }
+    const {
+        totalCreated,
+        totalActive,
+        totalCompleted,
+        highestActive,
+        highActive,
+        regularActive,
+        lowActive,
+        inProgress,
+        notStarted,
+        onHold,
+        completedThisMonth,
+        catCounts,
+        dbMonthMap,
+        completed,
+    } = computeUserTaskMetrics(db, user.id, tz, localNow);
 
     const completionRate = totalCreated > 0 ? Math.round((totalCompleted / totalCreated) * 1000) / 10 : 0;
     const activeByCategory = [...catCounts.entries()]

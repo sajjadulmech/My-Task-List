@@ -401,7 +401,8 @@ function mountActiveTaskBoard(
         const desktopRows = tasks
             .map((t) => {
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
-                const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                const isExpanded = (t.subtask_count || 0) > 0 && expandedSubtaskTaskIds.has(t.id);
+                if ((t.subtask_count || 0) === 0) expandedSubtaskTaskIds.delete(t.id);
                 const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
                 return `
                 <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}" data-task-id="${t.id}">
@@ -441,7 +442,7 @@ function mountActiveTaskBoard(
                 ${
                     isExpanded
                         ? `<tr class="subtask-drawer-row ${priorityRowClass(t.priority)}" data-subtask-row-for="${t.id}">
-                            <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: true })}</td>
+                            <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: false, showQuickAdd: false })}</td>
                            </tr>`
                         : ''
                 }`;
@@ -451,7 +452,7 @@ function mountActiveTaskBoard(
         const mobileCards = tasks
             .map((t) => {
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
-                const isExpanded = expandedSubtaskTaskIds.has(t.id);
+                const isExpanded = (t.subtask_count || 0) > 0 && expandedSubtaskTaskIds.has(t.id);
                 const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
                 const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
                 return `
@@ -477,7 +478,7 @@ function mountActiveTaskBoard(
 
                     ${toggleBtn ? `<div class="task-card__submeta">${toggleBtn}</div>` : ''}
 
-                    ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: true }) : ''}
+                    ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: false, showQuickAdd: false }) : ''}
 
                     <div class="task-card__actions">
                         <button type="button" class="btn btn--success btn--sm" data-action="complete" data-id="${t.id}">${ICONS.check}<span>Mark Done</span></button>
@@ -1285,7 +1286,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                     ${
                         isExpanded && (t.subtask_count || 0) > 0
                             ? `<tr class="subtask-drawer-row ${priorityRowClass(t.priority)}" data-subtask-row-for="${t.id}">
-                                <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: true, showHeader: true })}</td>
+                                <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: true, showHeader: false, showQuickAdd: false })}</td>
                                </tr>`
                             : ''
                     }`;
@@ -1314,7 +1315,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                         </div>
                         ${renderCardNoteHtml(t, { showMeta: false })}
                         ${toggleBtn ? `<div class="task-card__submeta">${toggleBtn}</div>` : ''}
-                        ${isExpanded && (t.subtask_count || 0) > 0 ? subtaskPanelHtml(t, { tz, readOnly: true, showHeader: true }) : ''}
+                        ${isExpanded && (t.subtask_count || 0) > 0 ? subtaskPanelHtml(t, { tz, readOnly: true, showHeader: false, showQuickAdd: false }) : ''}
                         <div class="task-card__actions">
                             <button type="button" class="btn btn--secondary btn--sm" data-haction="reopen" data-id="${t.id}">${ICONS.rotateCcw}<span>Reopen</span></button>
                             <button type="button" class="btn btn--ghost btn--sm" data-haction="view" data-id="${t.id}">${ICONS.eye}<span>History</span></button>

@@ -1106,6 +1106,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
                         readOnly: isCompleted,
                         editingSubtaskId: drawerEditingSubtasks.get(String(t.id)) || null,
                         showHeader: true,
+                        showQuickAdd: false,
                     })}
 
                     <form id="dr-add-note-form" class="field">
