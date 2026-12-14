@@ -232,6 +232,7 @@ function mountActiveTaskBoard(
         showQuickPills = false,
         filterState = state.activeFilters,
         fixedStatus = '',
+        excludeOnHold = false,
         defaultCreateStatus = 'Not Started',
         emptyTitle = 'No active tasks right now',
         emptyFilteredTitle = 'No matching active tasks',
@@ -240,6 +241,9 @@ function mountActiveTaskBoard(
     }
 ) {
     const f = filterState;
+    if (excludeOnHold && f.status === 'On Hold') {
+        f.status = '';
+    }
     const catOptions = [
         `<option value="">All Categories</option>`,
         ...state.categories.map(
@@ -284,7 +288,7 @@ function mountActiveTaskBoard(
                                 <option value="">All Statuses</option>
                                 <option value="Not Started" ${f.status === 'Not Started' ? 'selected' : ''}>Not Started</option>
                                 <option value="In Progress" ${f.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
-                                <option value="On Hold" ${f.status === 'On Hold' ? 'selected' : ''}>On Hold</option>
+                                ${excludeOnHold ? '' : `<option value="On Hold" ${f.status === 'On Hold' ? 'selected' : ''}>On Hold</option>`}
                                </select>`
                     }
 
@@ -649,6 +653,7 @@ function mountActiveTaskBoard(
                     search: f.search,
                     priority: f.priority,
                     status: fixedStatus || f.status,
+                    exclude_status: !fixedStatus && excludeOnHold ? 'On Hold' : '',
                     category: f.category,
                     sort: f.sort,
                     dir: f.dir,
@@ -824,6 +829,7 @@ export function renderDashboardView(mainEl, state, handlers) {
     const board = mountActiveTaskBoard(mountEl, state, {
         title: 'Active Task Board',
         showQuickPills: false,
+        excludeOnHold: true,
         onRefreshAll: handlers.refreshAll,
     });
 

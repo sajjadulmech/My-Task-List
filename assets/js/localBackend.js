@@ -850,10 +850,15 @@ function compareTasks(a, b, sort, dir, isArchive = false) {
     return b.id - a.id;
 }
 
-function filterTasks(db, userId, { scope = 'active', year = '', month = '', priority = '', status = '', category = '', search = '' }) {
+function filterTasks(db, userId, { scope = 'active', year = '', month = '', priority = '', status = '', excludeStatus = '', category = '', search = '' }) {
     const q = cleanText(search, 150).toLowerCase();
     const normP = priority ? normalizePriority(priority) : null;
     const normS = status ? (status === 'Completed' ? 'Completed' : normalizeActiveStatus(status)) : null;
+    const normExcludeS = excludeStatus
+        ? excludeStatus === 'Completed'
+            ? 'Completed'
+            : normalizeActiveStatus(excludeStatus)
+        : null;
 
     let noteMatchedTaskIds = null;
     let subtaskMatchedTaskIds = null;
@@ -891,6 +896,7 @@ function filterTasks(db, userId, { scope = 'active', year = '', month = '', prio
         }
         if (normP && t.priority !== normP) return false;
         if (normS && t.status !== normS) return false;
+        if (normExcludeS && t.status === normExcludeS) return false;
         if (category) {
             if (category === 'uncategorized') {
                 if (t.category_id !== null && t.category_id !== undefined) return false;
@@ -1521,6 +1527,7 @@ function handleTasks(method, params, body) {
             month: params.month || '',
             priority: params.priority || '',
             status: params.status || '',
+            excludeStatus: params.exclude_status || '',
             category: params.category || '',
             search: params.search || '',
         }).sort((a, b) => compareTasks(a, b, sort, dir, scope === 'completed'));
