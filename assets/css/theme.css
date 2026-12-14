@@ -5,20 +5,20 @@
 :root {
     /* Core Calm Teal Palette */
     --teal-deep: #004C4A;        /* Sidebar background */
-    --teal-primary: #009B91;     /* Primary buttons & brand accent */
-    --teal-dark: #007F78;        /* Button hover & accessible accent ink */
+    --teal-primary: #007F78;     /* Primary buttons & brand accent (WCAG AA >= 4.5:1 with white) */
+    --teal-dark: #006B65;        /* Button hover & accessible accent ink */
     --teal-active: #087F78;      /* Active navigation highlight */
     --mint-pale: #F0FAF9;        /* Main workspace background */
     --white-pure: #FFFFFF;       /* Card & panel background */
     --aqua-light: #C9EFEB;       /* Secondary accent & subtle highlights */
     --navy-dark: #172B36;        /* Primary text */
-    --slate-muted: #647782;      /* Secondary text */
+    --slate-muted: #586A75;      /* Secondary text (WCAG AA >= 4.5:1 on mint-pale) */
     --blue-grey-border: #DCE9E8; /* Primary hairline border */
 
     /* Semantic Status & Priority Indicators */
-    --indicator-success: #16A36A;
+    --indicator-success: #117A50;
     --indicator-warning: #E6A23C;
-    --indicator-danger: #DC5B5B;
+    --indicator-danger: #C24444;
 
     /* Surface & Border Tokens */
     --bg-canvas: var(--mint-pale);
@@ -34,12 +34,12 @@
     --ink-primary: var(--navy-dark);
     --ink-secondary: #344B57;
     --ink-muted: var(--slate-muted);
-    --ink-subtle: #889BA5;
+    --ink-subtle: #5D707B;
 
     /* Primary Interactive & Accent Tokens */
     --accent-primary: var(--teal-primary);
     --accent-primary-hover: var(--teal-dark);
-    --accent-primary-active: #006B65;
+    --accent-primary-active: #005853;
     --accent-ink: var(--teal-dark);
     --accent-ink-strong: #006660;
     --accent-primary-soft: var(--aqua-light);
@@ -67,7 +67,7 @@
     --green-bg: #E6F7F0;
     --green-border: #9BE0C4;
     --green-solid: var(--indicator-success);
-    --green-solid-hover: #128758;
+    --green-solid-hover: #0D6441;
 
     /* Semantic: Warning (High Priority / Caution) */
     --amber-ink: #945D0A;
@@ -103,7 +103,7 @@
     --danger-bg: #FDF0F0;
     --danger-border: #F2BEBE;
     --danger-solid: var(--indicator-danger);
-    --danger-solid-hover: #C24444;
+    --danger-solid-hover: #A83232;
 
     /* Toast Notification Surfaces */
     --toast-info-bg: var(--teal-deep);

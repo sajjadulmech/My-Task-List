@@ -3009,6 +3009,27 @@ input[type="file"].input {
     .task-cards-list {
         display: flex;
     }
+
+    .subtask-item__check-wrap {
+        min-height: 44px;
+        align-items: center;
+    }
+
+    .subtask-check {
+        width: 20px;
+        height: 20px;
+        margin-top: 0;
+    }
+
+    .subtask-item__actions .icon-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .subtask-item__actions .icon-btn svg {
+        width: 16px;
+        height: 16px;
+    }
 }
 
 @media (max-width: 640px) {

@@ -160,10 +160,39 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, onMuta
     });
 }
 
+function createDialogKeyHandler(root, close) {
+    return (e) => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+            return;
+        }
+        if (e.key !== 'Tab') return;
+        const dialog = root.querySelector('[role="dialog"]');
+        if (!dialog) return;
+        const focusables = Array.from(
+            dialog.querySelectorAll(
+                'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+            )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+            e.preventDefault();
+            first.focus();
+        }
+    };
+}
+
 function openModalShell(html, { small = false, onMount = null } = {}) {
     const root = document.getElementById('modal-root');
     if (!root) return () => {};
 
+    const previousFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     root.innerHTML = `<div class="modal ${small ? 'modal--sm' : ''}" role="dialog" aria-modal="true">${html}</div>`;
     root.classList.remove('hidden');
     root.setAttribute('aria-hidden', 'false');
@@ -173,14 +202,12 @@ function openModalShell(html, { small = false, onMount = null } = {}) {
         root.setAttribute('aria-hidden', 'true');
         root.innerHTML = '';
         document.removeEventListener('keydown', onKey);
-    };
-
-    const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
+        if (previousFocused?.isConnected) {
+            previousFocused.focus();
         }
     };
+
+    const onKey = createDialogKeyHandler(root, close);
 
     root.onclick = (e) => {
         if (e.target === root) close();
@@ -192,6 +219,9 @@ function openModalShell(html, { small = false, onMount = null } = {}) {
     });
 
     if (onMount) onMount(root, close);
+    if (!root.contains(document.activeElement)) {
+        root.querySelector('[data-modal-close]')?.focus();
+    }
     return close;
 }
 
@@ -521,11 +551,11 @@ export function openTaskFormModal({
                         <div class="subtask-builder__row" data-draft-idx="${idx}">
                             <div class="subtask-builder__top">
                                 <input type="checkbox" class="subtask-check" data-draft-done="${idx}" ${s.done ? 'checked' : ''} aria-label="Sub-task ${idx + 1} completed">
-                                <input type="text" class="input subtask-builder__title" data-draft-title="${idx}" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title...">
+                                <input type="text" class="input subtask-builder__title" data-draft-title="${idx}" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." aria-label="Sub-task ${idx + 1} title">
                                 <input type="date" class="input subtask-builder__date" data-draft-due="${idx}" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task ${idx + 1} due date">
                                 <button type="button" class="icon-btn icon-btn--danger" data-draft-remove="${idx}" title="Remove sub-task" aria-label="Remove sub-task ${idx + 1}">${ICONS.trash}</button>
                             </div>
-                            <input type="text" class="input subtask-builder__note" data-draft-note="${idx}" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional short note...">
+                            <input type="text" class="input subtask-builder__note" data-draft-note="${idx}" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional short note..." aria-label="Sub-task ${idx + 1} note">
                         </div>
                     `
                     )
@@ -955,19 +985,19 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
     const root = document.getElementById('drawer-root');
     if (!root) return;
 
+    const previousFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     const close = () => {
         root.classList.add('hidden');
         root.setAttribute('aria-hidden', 'true');
         root.innerHTML = '';
         document.removeEventListener('keydown', onKey);
-    };
-
-    const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
+        if (previousFocused?.isConnected) {
+            previousFocused.focus();
         }
     };
+
+    const onKey = createDialogKeyHandler(root, close);
 
     root.innerHTML = `
         <aside class="drawer" role="dialog" aria-modal="true" aria-label="Task Details">
@@ -984,6 +1014,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
         if (e.target === root) close();
     };
     root.querySelector('[data-drawer-close]')?.addEventListener('click', close);
+    root.querySelector('[data-drawer-close]')?.focus();
     document.addEventListener('keydown', onKey);
 
     let activeTab = 'notes';

@@ -194,11 +194,11 @@ export function subtaskPanelHtml(
                                 <li class="subtask-item subtask-item--editing" data-subtask-id="${s.id}">
                                     <form class="subtask-edit-form" data-subtask-edit-form="${s.id}">
                                         <div class="subtask-edit-form__row">
-                                            <input type="text" class="input" name="title" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." required>
+                                            <input type="text" class="input" name="title" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." aria-label="Sub-task title" required>
                                             <input type="date" class="input subtask-edit-form__date" name="due_date" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task due date">
                                         </div>
                                         <div class="subtask-edit-form__row">
-                                            <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional note...">
+                                            <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional note..." aria-label="Sub-task note (optional)">
                                             <div class="subtask-edit-form__actions">
                                                 <button type="button" class="btn btn--secondary btn--xs" data-subtask-cancel-edit="${s.id}">Cancel</button>
                                                 <button type="submit" class="btn btn--primary btn--xs">Save</button>

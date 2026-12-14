@@ -184,6 +184,7 @@ function toggleRowActionMenu(triggerBtn, { onAddSubtask, onDone, onDelete }) {
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('hashchange', onViewportChange);
     document.addEventListener('scroll', onViewportChange, true);
+    menu.querySelector('[role="menuitem"]')?.focus();
 }
 
 function inlinePriorityControlHtml(t) {
@@ -1784,7 +1785,7 @@ export async function renderSettingsView(mainEl, state, handlers) {
                                 <span>Export Full Workspace Backup (.json)</span>
                             </button>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                                <input id="json-restore-input" type="file" accept=".json,application/json" class="hidden">
+                                <input id="json-restore-input" type="file" accept=".json,application/json" class="hidden" aria-label="Restore JSON backup file">
                                 <button type="button" id="json-restore-btn" class="btn btn--secondary" style="flex:1;">
                                     ${ICONS.upload}
                                     <span>Restore from JSON Backup</span>
