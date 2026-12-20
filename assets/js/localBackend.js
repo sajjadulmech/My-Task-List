@@ -2113,17 +2113,92 @@ function handleNotes(method, params, body) {
 function handleArchive(params) {
     const db = loadDb();
     const user = requireAuthUser(db);
+    const tz = safeTimezone(db.settings.app_timezone);
+    const ctx = createTaskFormatContext(db);
 
+    const userTaskById = new Map();
+    for (const t of db.tasks) {
+        if (t.user_id === user.id) {
+            userTaskById.set(t.id, t);
+        }
+    }
+
+    const completedEntries = [];
     const monthCounts = new Map();
     const yearCounts = new Map();
     let totalCompleted = 0;
+    let totalCompletedTasks = 0;
+    let totalCompletedSubtasks = 0;
+
     for (const t of db.tasks) {
         if (t.user_id === user.id && t.status === 'Completed' && t.completed_ym) {
+            const formatted = formatTask(db, t, ctx);
+            completedEntries.push({
+                ...formatted,
+                item_type: 'task',
+                entry_key: `task-${t.id}`,
+                parent_task_id: null,
+                parent_task_title: null,
+            });
             totalCompleted++;
+            totalCompletedTasks++;
             monthCounts.set(t.completed_ym, (monthCounts.get(t.completed_ym) || 0) + 1);
             const yr = t.completed_ym.slice(0, 4);
             yearCounts.set(yr, (yearCounts.get(yr) || 0) + 1);
         }
+    }
+
+    for (const s of db.subtasks || []) {
+        if (s.user_id !== user.id || !s.done) continue;
+        const parent = userTaskById.get(s.task_id);
+        if (!parent) continue;
+
+        const completedAt = s.completed_at || s.updated_at || parent.completed_at || null;
+        const completedYm = s.completed_at
+            ? getLocalParts(new Date(s.completed_at), tz).ym
+            : parent.completed_ym || (s.updated_at ? getLocalParts(new Date(s.updated_at), tz).ym : null);
+        if (!completedYm) continue;
+
+        const categoryName = parent.category_id ? ctx.categoryMap.get(parent.category_id) || null : null;
+        completedEntries.push({
+            id: s.id,
+            item_type: 'subtask',
+            entry_key: `subtask-${s.id}`,
+            subtask_id: s.id,
+            parent_task_id: parent.id,
+            parent_task_title: parent.title,
+            title: s.title,
+            description: s.note || '',
+            priority: normalizePriority(parent.priority) || 'Regular',
+            status: 'Completed',
+            category_id: parent.category_id ?? null,
+            category_name: categoryName,
+            start_date: parent.start_date ?? null,
+            start_date_formatted: formatDateDisplay(parent.start_date),
+            due_date: s.due_date ?? null,
+            due_date_formatted: formatDateDisplay(s.due_date),
+            latest_note: s.note ?? null,
+            latest_note_at: s.note ? s.updated_at : null,
+            latest_note_formatted: s.note ? formatIsoToLocal(s.updated_at, tz, true) : null,
+            note_count: s.note ? 1 : 0,
+            subtasks: [],
+            subtask_count: 0,
+            subtask_done_count: 0,
+            completed_at: completedAt,
+            completed_at_formatted: formatIsoToLocal(completedAt, tz, true),
+            completed_date_short: formatIsoToLocal(completedAt, tz, false),
+            completed_ym: completedYm,
+            completed_month_label: formatYearMonthLabel(completedYm),
+            created_at: s.created_at,
+            created_at_formatted: formatIsoToLocal(s.created_at, tz, true),
+            updated_at: s.updated_at,
+            updated_at_formatted: formatIsoToLocal(s.updated_at, tz, true),
+        });
+        totalCompleted++;
+        totalCompletedSubtasks++;
+        monthCounts.set(completedYm, (monthCounts.get(completedYm) || 0) + 1);
+        const yr = completedYm.slice(0, 4);
+        yearCounts.set(yr, (yearCounts.get(yr) || 0) + 1);
     }
 
     const years = [...yearCounts.entries()]
@@ -2184,18 +2259,40 @@ function handleArchive(params) {
     if (months.length > 0 && requestedYear && requestedMonth) {
         const sort = String(params.sort ?? 'completed_at');
         const dir = String(params.dir ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
+        const priorityFilter = String(params.priority || '').trim();
+        const categoryFilter = String(params.category || '').trim();
+        const searchLower = String(params.search || '').trim().toLowerCase();
 
-        const ctx = createTaskFormatContext(db);
-        tasks = filterTasks(db, user.id, {
-            scope: 'completed',
-            year: requestedYear,
-            month: requestedMonth,
-            priority: params.priority || '',
-            category: params.category || '',
-            search: params.search || '',
-        })
-            .sort((a, b) => compareTasks(a, b, sort, dir, true))
-            .map((t) => formatTask(db, t, ctx));
+        tasks = completedEntries
+            .filter((item) => {
+                if (requestedYear !== 'all' && (!item.completed_ym || item.completed_ym.slice(0, 4) !== requestedYear)) {
+                    return false;
+                }
+                if (requestedMonth !== 'all' && (!item.completed_ym || item.completed_ym.slice(5, 7) !== requestedMonth)) {
+                    return false;
+                }
+                if (priorityFilter && item.priority !== priorityFilter) {
+                    return false;
+                }
+                if (categoryFilter && String(item.category_id || '') !== categoryFilter) {
+                    return false;
+                }
+                if (searchLower) {
+                    const hay = [
+                        item.title,
+                        item.description,
+                        item.latest_note,
+                        item.parent_task_title,
+                        item.category_name,
+                    ]
+                        .filter(Boolean)
+                        .join(' ')
+                        .toLowerCase();
+                    if (!hay.includes(searchLower)) return false;
+                }
+                return true;
+            })
+            .sort((a, b) => compareTasks(a, b, sort, dir, true));
     }
 
     return {
@@ -2206,6 +2303,8 @@ function handleArchive(params) {
         selected_year: requestedYear,
         selected_month: requestedMonth,
         total_completed: totalCompleted,
+        total_completed_tasks: totalCompletedTasks,
+        total_completed_subtasks: totalCompletedSubtasks,
         tasks,
     };
 }
