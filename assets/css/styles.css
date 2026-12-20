@@ -1853,13 +1853,24 @@ input[type="file"].input {
 
 .subtask-item {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
     padding: 6px 8px;
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-sm);
     background: var(--bg-canvas);
+}
+
+.subtask-item--updating {
+    border-color: var(--accent-primary);
+}
+
+.subtask-item__row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
 }
 
 .subtask-item.is-done {
@@ -1915,8 +1926,41 @@ input[type="file"].input {
     color: var(--ink-muted);
 }
 
+.subtask-item__note-box {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 3px;
+    padding: 4px 7px;
+    border-left: 2px solid var(--accent-primary);
+    border-radius: 0 4px 4px 0;
+    background: var(--bg-surface-tinted);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--ink-secondary);
+}
+
+.subtask-item__note-label {
+    font-weight: 700;
+    font-size: 11px;
+    color: var(--accent-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
 .subtask-item__note {
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.subtask-item__note-time {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    margin-left: auto;
+    white-space: nowrap;
 }
 
 .subtask-item__actions {
@@ -1934,6 +1978,39 @@ input[type="file"].input {
 .subtask-item__actions .icon-btn svg {
     width: 13px;
     height: 13px;
+}
+
+.subtask-item__actions .icon-btn.is-has-note,
+.subtask-item__actions .icon-btn.is-active {
+    color: var(--accent-primary);
+}
+
+.subtask-item__actions .icon-btn.is-active {
+    background: var(--accent-soft, rgba(13, 148, 136, 0.12));
+}
+
+.subtask-update-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 0 2px 24px;
+    border-top: 1px dashed var(--border-hairline);
+}
+
+.subtask-update-form__input {
+    width: 100%;
+    min-height: 54px;
+    padding: 6px 9px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.subtask-update-form__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
 }
 
 .subtask-quick-add {

@@ -39,6 +39,7 @@ import {
 
 const expandedSubtaskTaskIds = new Set();
 const editingSubtaskByTask = new Map();
+const updatingSubtaskByTask = new Map();
 
 const CHEVRON_SVG = `<svg class="pill-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 
@@ -409,6 +410,7 @@ function mountActiveTaskBoard(
                 const isExpanded = (t.subtask_count || 0) > 0 && expandedSubtaskTaskIds.has(t.id);
                 if ((t.subtask_count || 0) === 0) expandedSubtaskTaskIds.delete(t.id);
                 const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
+                const updatingSubId = updatingSubtaskByTask.get(String(t.id)) || null;
                 return `
                 <tr class="${priorityRowClass(t.priority)} ${isExpanded ? 'is-subtask-open' : ''}" data-task-id="${t.id}">
                     <td class="col-task-name">
@@ -447,7 +449,7 @@ function mountActiveTaskBoard(
                 ${
                     isExpanded
                         ? `<tr class="subtask-drawer-row ${priorityRowClass(t.priority)}" data-subtask-row-for="${t.id}">
-                            <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: false, showQuickAdd: false })}</td>
+                            <td colspan="6">${subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, updatingSubtaskId: updatingSubId, showHeader: false, showQuickAdd: false })}</td>
                            </tr>`
                         : ''
                 }`;
@@ -459,6 +461,7 @@ function mountActiveTaskBoard(
                 const overdue = isDueOverdue(t.due_date, t.status, tz);
                 const isExpanded = (t.subtask_count || 0) > 0 && expandedSubtaskTaskIds.has(t.id);
                 const editingSubId = editingSubtaskByTask.get(String(t.id)) || null;
+                const updatingSubId = updatingSubtaskByTask.get(String(t.id)) || null;
                 const toggleBtn = subtaskToggleBtnHtml(t, isExpanded, { allowEmpty: false });
                 return `
                 <article class="task-card ${priorityRowClass(t.priority)}" data-task-id="${t.id}">
@@ -483,7 +486,7 @@ function mountActiveTaskBoard(
 
                     ${toggleBtn ? `<div class="task-card__submeta">${toggleBtn}</div>` : ''}
 
-                    ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, showHeader: false, showQuickAdd: false }) : ''}
+                    ${isExpanded ? subtaskPanelHtml(t, { tz, readOnly: false, editingSubtaskId: editingSubId, updatingSubtaskId: updatingSubId, showHeader: false, showQuickAdd: false }) : ''}
 
                     <div class="task-card__actions">
                         <button type="button" class="btn btn--success btn--sm" data-action="complete" data-id="${t.id}">${ICONS.check}<span>Mark Done</span></button>
@@ -529,6 +532,7 @@ function mountActiveTaskBoard(
                 if (expandedSubtaskTaskIds.has(taskId)) {
                     expandedSubtaskTaskIds.delete(taskId);
                     editingSubtaskByTask.delete(String(taskId));
+                    updatingSubtaskByTask.delete(String(taskId));
                     renderRows(tasks);
                 } else {
                     expandedSubtaskTaskIds.add(taskId);
@@ -542,6 +546,7 @@ function mountActiveTaskBoard(
 
         wireSubtaskPanelEvents(resultsEl, {
             editingSubtaskByTask,
+            updatingSubtaskByTask,
             onMutated: onRefreshAll,
             onUiUpdate: () => renderRows(tasks),
         });

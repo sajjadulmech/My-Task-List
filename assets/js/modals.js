@@ -17,7 +17,7 @@ import {
     showToast,
 } from './utils.js';
 
-export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, onMutated, onUiUpdate }) {
+export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, updatingSubtaskByTask, onMutated, onUiUpdate }) {
     container.querySelectorAll('[data-subtask-check]').forEach((chk) => {
         chk.addEventListener('change', async () => {
             const subId = Number(chk.getAttribute('data-subtask-check'));
@@ -85,12 +85,78 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, onMuta
         });
     });
 
+    container.querySelectorAll('[data-subtask-update]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const taskId = btn.getAttribute('data-task-id');
+            const subId = Number(btn.getAttribute('data-subtask-update'));
+            if (!taskId || !subId) return;
+            if (updatingSubtaskByTask) {
+                if (Number(updatingSubtaskByTask.get(String(taskId))) === subId) {
+                    updatingSubtaskByTask.delete(String(taskId));
+                } else {
+                    updatingSubtaskByTask.set(String(taskId), subId);
+                }
+            }
+            if (editingSubtaskByTask) editingSubtaskByTask.delete(String(taskId));
+            if (onUiUpdate) onUiUpdate();
+            const textarea = container.querySelector(`[data-subtask-update-form="${subId}"] textarea[name="note"]`);
+            if (textarea) {
+                textarea.focus();
+                textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-cancel-update]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const panel = btn.closest('[data-subtask-panel]');
+            const taskId = panel?.getAttribute('data-subtask-panel');
+            if (taskId && updatingSubtaskByTask) updatingSubtaskByTask.delete(String(taskId));
+            if (onUiUpdate) onUiUpdate();
+        });
+    });
+
+    container.querySelectorAll('[data-subtask-update-form]').forEach((form) => {
+        const textarea = form.querySelector('textarea[name="note"]');
+        textarea?.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                form.requestSubmit();
+            }
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const subId = Number(form.getAttribute('data-subtask-update-form'));
+            const panel = form.closest('[data-subtask-panel]');
+            const taskId = panel?.getAttribute('data-subtask-panel');
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const note = (textarea?.value || '').trim();
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                await apiRequest('api/subtasks.php', {
+                    method: 'PUT',
+                    body: {
+                        id: subId,
+                        note,
+                    },
+                });
+                if (taskId && updatingSubtaskByTask) updatingSubtaskByTask.delete(String(taskId));
+                showToast(note ? 'Sub-task update saved.' : 'Sub-task update cleared.', 'success');
+                if (onMutated) await onMutated();
+            } catch (err) {
+                showToast(err.message, 'error');
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+    });
+
     container.querySelectorAll('[data-subtask-edit]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const taskId = btn.getAttribute('data-task-id');
             const subId = Number(btn.getAttribute('data-subtask-edit'));
             if (!taskId || !subId) return;
             editingSubtaskByTask.set(String(taskId), subId);
+            if (updatingSubtaskByTask) updatingSubtaskByTask.delete(String(taskId));
             if (onUiUpdate) onUiUpdate();
             container.querySelector(`[data-subtask-edit-form="${subId}"] input[name="title"]`)?.focus();
         });
@@ -1019,6 +1085,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
 
     let activeTab = 'notes';
     const drawerEditingSubtasks = new Map();
+    const drawerUpdatingSubtasks = new Map();
     let lastData = null;
 
     const renderDrawerData = (data) => {
@@ -1061,7 +1128,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
                     <span class="activity-entry__dot ${dotClass(a.event_type)}" aria-hidden="true"></span>
                     <div style="min-width:0;">
                         <div class="activity-entry__summary">${escapeHtml(a.summary)}</div>
-                        ${a.new_value && (a.event_type === 'note_added' || a.event_type === 'subtask_added') ? `<div class="activity-entry__detail">"${escapeHtml(a.new_value)}"</div>` : ''}
+                        ${a.new_value && (a.event_type === 'note_added' || a.event_type === 'subtask_added' || a.event_type === 'subtask_updated') ? `<div class="activity-entry__detail">"${escapeHtml(a.new_value)}"</div>` : ''}
                         <div class="activity-entry__time">${escapeHtml(a.created_at_formatted)}</div>
                     </div>
                 </div>`
@@ -1136,6 +1203,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
                         tz: timezone,
                         readOnly: isCompleted,
                         editingSubtaskId: drawerEditingSubtasks.get(String(t.id)) || null,
+                        updatingSubtaskId: drawerUpdatingSubtasks.get(String(t.id)) || null,
                         showHeader: true,
                         showQuickAdd: false,
                     })}
@@ -1169,6 +1237,7 @@ export async function openTaskDetailDrawer({ taskId, currentMonthLabel, categori
 
         wireSubtaskPanelEvents(root, {
             editingSubtaskByTask: drawerEditingSubtasks,
+            updatingSubtaskByTask: drawerUpdatingSubtasks,
             onMutated: async () => {
                 await loadAndRender();
                 if (onChanged) onChanged();

@@ -177,7 +177,14 @@ export function subtaskToggleBtnHtml(task, isExpanded = false, { allowEmpty = tr
 
 export function subtaskPanelHtml(
     task,
-    { tz = 'Asia/Dhaka', readOnly = false, editingSubtaskId = null, showHeader = false, showQuickAdd = false } = {}
+    {
+        tz = 'Asia/Dhaka',
+        readOnly = false,
+        editingSubtaskId = null,
+        updatingSubtaskId = null,
+        showHeader = false,
+        showQuickAdd = false,
+    } = {}
 ) {
     const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
     const total = subtasks.length;
@@ -198,7 +205,7 @@ export function subtaskPanelHtml(
                                             <input type="date" class="input subtask-edit-form__date" name="due_date" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task due date">
                                         </div>
                                         <div class="subtask-edit-form__row">
-                                            <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional note..." aria-label="Sub-task note (optional)">
+                                            <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Current update / note..." aria-label="Sub-task note (optional)">
                                             <div class="subtask-edit-form__actions">
                                                 <button type="button" class="btn btn--secondary btn--xs" data-subtask-cancel-edit="${s.id}">Cancel</button>
                                                 <button type="submit" class="btn btn--primary btn--xs">Save</button>
@@ -209,29 +216,52 @@ export function subtaskPanelHtml(
                             `;
                         }
 
+                        const isUpdating = !readOnly && Number(updatingSubtaskId) === Number(s.id);
                         const overdue = !readOnly && isDueOverdue(s.due_date, s.done ? 'Completed' : 'In Progress', tz);
                         return `
-                            <li class="subtask-item ${s.done ? 'is-done' : ''}" data-subtask-id="${s.id}">
-                                <label class="subtask-item__check-wrap">
-                                    <input type="checkbox" class="subtask-check" data-subtask-check="${s.id}" data-task-id="${task.id}" ${s.done ? 'checked' : ''} ${readOnly ? 'disabled' : ''} aria-label="Mark '${escapeHtml(s.title)}' ${s.done ? 'pending' : 'done'}">
-                                    <span class="subtask-item__body">
-                                        <span class="subtask-item__title">${escapeHtml(s.title)}</span>
-                                        ${
-                                            s.due_date_formatted || s.note
-                                                ? `<span class="subtask-item__meta">
-                                                    ${s.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(s.due_date_formatted)}</span>` : ''}
-                                                    ${s.note ? `<span class="subtask-item__note">${escapeHtml(s.note)}</span>` : ''}
-                                                   </span>`
-                                                : ''
-                                        }
-                                    </span>
-                                </label>
+                            <li class="subtask-item ${s.done ? 'is-done' : ''} ${isUpdating ? 'subtask-item--updating' : ''}" data-subtask-id="${s.id}">
+                                <div class="subtask-item__row">
+                                    <label class="subtask-item__check-wrap">
+                                        <input type="checkbox" class="subtask-check" data-subtask-check="${s.id}" data-task-id="${task.id}" ${s.done ? 'checked' : ''} ${readOnly ? 'disabled' : ''} aria-label="Mark '${escapeHtml(s.title)}' ${s.done ? 'pending' : 'done'}">
+                                        <span class="subtask-item__body">
+                                            <span class="subtask-item__title">${escapeHtml(s.title)}</span>
+                                            ${
+                                                s.due_date_formatted
+                                                    ? `<span class="subtask-item__meta">
+                                                        <span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(s.due_date_formatted)}</span>
+                                                       </span>`
+                                                    : ''
+                                            }
+                                            ${
+                                                s.note && !isUpdating
+                                                    ? `<span class="subtask-item__note-box">
+                                                        <span class="subtask-item__note-label">Update:</span>
+                                                        <span class="subtask-item__note">${escapeHtml(s.note)}</span>
+                                                        ${s.updated_at_formatted ? `<span class="subtask-item__note-time">${escapeHtml(s.updated_at_formatted)}</span>` : ''}
+                                                       </span>`
+                                                    : ''
+                                            }
+                                        </span>
+                                    </label>
+                                    ${
+                                        !readOnly
+                                            ? `<div class="subtask-item__actions">
+                                                <button type="button" class="icon-btn ${s.note ? 'is-has-note' : ''} ${isUpdating ? 'is-active' : ''}" data-subtask-update="${s.id}" data-task-id="${task.id}" title="${s.note ? 'Edit progress update' : 'Add progress update'}" aria-label="Update progress for ${escapeHtml(s.title)}" aria-expanded="${isUpdating}">${ICONS.note}</button>
+                                                <button type="button" class="icon-btn" data-subtask-edit="${s.id}" data-task-id="${task.id}" title="Edit sub-task" aria-label="Edit sub-task ${escapeHtml(s.title)}">${ICONS.edit}</button>
+                                                <button type="button" class="icon-btn icon-btn--danger" data-subtask-delete="${s.id}" data-task-id="${task.id}" title="Delete sub-task" aria-label="Delete sub-task ${escapeHtml(s.title)}">${ICONS.trash}</button>
+                                               </div>`
+                                            : ''
+                                    }
+                                </div>
                                 ${
-                                    !readOnly
-                                        ? `<div class="subtask-item__actions">
-                                            <button type="button" class="icon-btn" data-subtask-edit="${s.id}" data-task-id="${task.id}" title="Edit sub-task" aria-label="Edit sub-task ${escapeHtml(s.title)}">${ICONS.edit}</button>
-                                            <button type="button" class="icon-btn icon-btn--danger" data-subtask-delete="${s.id}" data-task-id="${task.id}" title="Delete sub-task" aria-label="Delete sub-task ${escapeHtml(s.title)}">${ICONS.trash}</button>
-                                           </div>`
+                                    isUpdating
+                                        ? `<form class="subtask-update-form" data-subtask-update-form="${s.id}">
+                                            <textarea class="textarea subtask-update-form__input" name="note" rows="2" maxlength="1000" placeholder="Write what you are doing on this sub-task..." aria-label="Progress update for ${escapeHtml(s.title)}">${escapeHtml(s.note || '')}</textarea>
+                                            <div class="subtask-update-form__actions">
+                                                <button type="button" class="btn btn--secondary btn--xs" data-subtask-cancel-update="${s.id}">Cancel</button>
+                                                <button type="submit" class="btn btn--primary btn--xs">Save Update</button>
+                                            </div>
+                                           </form>`
                                         : ''
                                 }
                             </li>

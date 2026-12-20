@@ -1900,7 +1900,18 @@ function applySubtaskUpdate(db, existing, patch, userId, now) {
             now
         );
     }
-    if (oldTitle !== title || oldDue !== dueDate || oldNote !== note) {
+    if (oldNote !== note) {
+        logActivity(
+            db,
+            existing.task_id,
+            userId,
+            'subtask_updated',
+            `Updated sub-task progress: ${title.slice(0, 100)}`,
+            oldNote ? oldNote.slice(0, 255) : null,
+            note ? note.slice(0, 255) : null,
+            now
+        );
+    } else if (oldTitle !== title || oldDue !== dueDate) {
         logActivity(db, existing.task_id, userId, 'subtask_updated', `Updated sub-task: ${title.slice(0, 100)}`, null, null, now);
     }
     return existing;
@@ -2007,7 +2018,9 @@ function handleSubtasks(method, params, body) {
             ok: true,
             message: 'done' in body && Object.keys(body).length <= 2
                 ? (existing.done ? 'Sub-task marked done.' : 'Sub-task reopened.')
-                : 'Sub-task updated.',
+                : 'note' in body && Object.keys(body).length <= 2
+                  ? 'Sub-task update saved.'
+                  : 'Sub-task updated.',
             subtask: formatSubtask(existing, tz),
         };
     }
