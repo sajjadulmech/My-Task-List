@@ -365,6 +365,14 @@ function isValidDateInput(value) {
     return raw === '' || validateDateYmd(raw) !== null;
 }
 
+function resolveSubtaskStartDate(rawStart, fallbackIso, tz) {
+    const cleaned = validateDateYmd(rawStart);
+    if (cleaned) return cleaned;
+    const baseDate = fallbackIso ? new Date(fallbackIso) : new Date();
+    const validDate = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate;
+    return getLocalParts(validDate, safeTimezone(tz)).ymd;
+}
+
 function normalizePriority(value) {
     return normalizePriorityValue(value);
 }
@@ -601,11 +609,14 @@ function logActivity(db, taskId, userId, eventType, summary, oldValue = null, ne
 }
 
 function formatSubtask(sub, tz) {
+    const startDate = resolveSubtaskStartDate(sub.start_date, sub.created_at, tz);
     return {
         id: sub.id,
         task_id: sub.task_id,
         title: sub.title,
         done: Boolean(sub.done),
+        start_date: startDate,
+        start_date_formatted: formatDateDisplay(startDate),
         due_date: sub.due_date ?? null,
         due_date_formatted: formatDateDisplay(sub.due_date),
         note: sub.note ?? null,
@@ -1812,6 +1823,10 @@ function validateSubtaskDrafts(rawList) {
             if (existingId) throw new ApiError('Sub-task title cannot be empty.', 422);
             continue;
         }
+        const rawStart = String(item.start_date ?? '');
+        if (!isValidDateInput(rawStart)) {
+            throw new ApiError(`Sub-task "${title}" has an invalid start date.`, 422);
+        }
         const rawDue = String(item.due_date ?? '');
         if (!isValidDateInput(rawDue)) {
             throw new ApiError(`Sub-task "${title}" has an invalid due date.`, 422);
@@ -1820,6 +1835,7 @@ function validateSubtaskDrafts(rawList) {
             id: existingId,
             title,
             done: Boolean(item.done),
+            start_date: validateDateYmd(rawStart),
             due_date: validateDateYmd(rawDue),
             note: cleanText(item.note ?? '', 1000, true) || null,
         });
@@ -1831,6 +1847,11 @@ function createSubtaskRecord(db, taskId, userId, input, sortOrder, now, logIt = 
     db.subtasks = Array.isArray(db.subtasks) ? db.subtasks : [];
     const title = cleanText(input.title, 255);
     if (!title) throw new ApiError('Sub-task title is required.', 422);
+
+    const rawStart = String(input.start_date ?? '');
+    if (!isValidDateInput(rawStart)) throw new ApiError('Sub-task start date must be a valid YYYY-MM-DD date.', 422);
+    const tz = safeTimezone(db.settings?.app_timezone);
+    const startDate = resolveSubtaskStartDate(rawStart, now, tz);
 
     const rawDue = String(input.due_date ?? '');
     if (!isValidDateInput(rawDue)) throw new ApiError('Sub-task due date must be a valid YYYY-MM-DD date.', 422);
@@ -1845,6 +1866,7 @@ function createSubtaskRecord(db, taskId, userId, input, sortOrder, now, logIt = 
         user_id: userId,
         title,
         done,
+        start_date: startDate,
         due_date: dueDate,
         note,
         sort_order: sortOrder,
@@ -1863,6 +1885,17 @@ function applySubtaskUpdate(db, existing, patch, userId, now) {
     const title = 'title' in patch ? cleanText(patch.title, 255) : existing.title;
     if (!title) throw new ApiError('Sub-task title cannot be empty.', 422);
 
+    const tz = safeTimezone(db.settings?.app_timezone);
+    let startDate = resolveSubtaskStartDate(existing.start_date, existing.created_at || now, tz);
+    if ('start_date' in patch) {
+        const rawStart = String(patch.start_date ?? '');
+        if (!isValidDateInput(rawStart)) throw new ApiError('Sub-task start date must be a valid YYYY-MM-DD date.', 422);
+        const parsedStart = validateDateYmd(rawStart);
+        if (parsedStart) {
+            startDate = parsedStart;
+        }
+    }
+
     let dueDate = existing.due_date ?? null;
     if ('due_date' in patch) {
         const rawDue = String(patch.due_date ?? '');
@@ -1878,10 +1911,12 @@ function applySubtaskUpdate(db, existing, patch, userId, now) {
 
     const oldTitle = existing.title;
     const oldDone = Boolean(existing.done);
+    const oldStart = existing.start_date ?? null;
     const oldDue = existing.due_date ?? null;
     const oldNote = existing.note ?? null;
 
     existing.title = title;
+    existing.start_date = startDate;
     existing.due_date = dueDate;
     existing.note = note;
     existing.done = done;
@@ -1911,7 +1946,7 @@ function applySubtaskUpdate(db, existing, patch, userId, now) {
             note ? note.slice(0, 255) : null,
             now
         );
-    } else if (oldTitle !== title || oldDue !== dueDate) {
+    } else if (oldTitle !== title || oldDue !== dueDate || oldStart !== startDate) {
         logActivity(db, existing.task_id, userId, 'subtask_updated', `Updated sub-task: ${title.slice(0, 100)}`, null, null, now);
     }
     return existing;
@@ -1933,6 +1968,7 @@ function reconcileTaskSubtasks(db, taskId, userId, drafts, now) {
                 {
                     title: draft.title,
                     done: draft.done,
+                    start_date: draft.start_date || '',
                     due_date: draft.due_date || '',
                     note: draft.note || '',
                     sort_order: order,
@@ -2160,6 +2196,7 @@ function handleArchive(params) {
         if (!completedYm) continue;
 
         const categoryName = parent.category_id ? ctx.categoryMap.get(parent.category_id) || null : null;
+        const subStartDate = resolveSubtaskStartDate(s.start_date, s.created_at || completedAt, tz);
         completedEntries.push({
             id: s.id,
             item_type: 'subtask',
@@ -2173,8 +2210,8 @@ function handleArchive(params) {
             status: 'Completed',
             category_id: parent.category_id ?? null,
             category_name: categoryName,
-            start_date: parent.start_date ?? null,
-            start_date_formatted: formatDateDisplay(parent.start_date),
+            start_date: subStartDate,
+            start_date_formatted: formatDateDisplay(subStartDate),
             due_date: s.due_date ?? null,
             due_date_formatted: formatDateDisplay(s.due_date),
             latest_note: s.note ?? null,

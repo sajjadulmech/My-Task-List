@@ -599,6 +599,7 @@ export function openTaskFormModal({
                       id: s.id,
                       title: s.title || '',
                       done: Boolean(s.done),
+                      start_date: s.start_date || '',
                       due_date: s.due_date || '',
                       note: s.note || '',
                   }))
@@ -673,7 +674,7 @@ export function openTaskFormModal({
             renderSubtaskBuilder();
 
             root.querySelector('#tf-add-subtask-btn')?.addEventListener('click', () => {
-                subtaskDrafts.push({ id: null, title: '', done: false, due_date: '', note: '' });
+                subtaskDrafts.push({ id: null, title: '', done: false, start_date: '', due_date: '', note: '' });
                 renderSubtaskBuilder({ focusIdx: subtaskDrafts.length - 1 });
             });
 
