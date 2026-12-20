@@ -955,13 +955,8 @@ export function renderOnHoldTasksView(mainEl, state, handlers) {
  */
 export async function renderHistoryView(mainEl, state, handlers) {
     const hf = state.historyFilters;
-    const catOptions = [
-        `<option value="">All Categories</option>`,
-        ...state.categories.map(
-            (c) => `<option value="${c.id}" ${String(hf.category) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
-        ),
-        `<option value="uncategorized" ${hf.category === 'uncategorized' ? 'selected' : ''}>Uncategorized</option>`,
-    ].join('');
+    hf.year = hf.year || 'all';
+    hf.month = hf.month || 'all';
 
     mainEl.innerHTML = `
         <header class="page-header">
@@ -994,21 +989,18 @@ export async function renderHistoryView(mainEl, state, handlers) {
                 params: {
                     year: hf.year,
                     month: hf.month,
-                    search: hf.search,
-                    priority: hf.priority,
-                    category: hf.category,
-                    sort: hf.sort,
-                    dir: hf.dir,
+                    sort: 'completed_at',
+                    dir: 'desc',
                 },
             });
 
             const years = data.years || [];
             const months = data.months || [];
             const monthOptions = data.month_options || [];
-            const selectedYear = data.selected_year || '';
-            const selectedMonth = data.selected_month || '';
-            if (selectedYear) hf.year = selectedYear;
-            if (selectedMonth) hf.month = selectedMonth;
+            const selectedYear = data.selected_year || 'all';
+            const selectedMonth = data.selected_month || 'all';
+            hf.year = selectedYear;
+            hf.month = selectedMonth;
             const tasks = data.tasks || [];
 
             if (months.length === 0) {
@@ -1026,187 +1018,54 @@ export async function renderHistoryView(mainEl, state, handlers) {
                 return;
             }
 
-            const renderYearPillsHtml = () => {
+            const renderYearOptsHtml = () => {
                 return [
-                    `<button type="button" class="archive-year-pill ${selectedYear === 'all' ? 'is-active' : ''}" data-year="all">
-                        <span>All</span>
-                        <span class="archive-year-pill__count">${data.total_completed}</span>
-                    </button>`,
+                    `<option value="all" ${selectedYear === 'all' ? 'selected' : ''}>All Years</option>`,
                     ...years.map(
-                        (y) => `
-                        <button type="button" class="archive-year-pill ${selectedYear === y.year ? 'is-active' : ''}" data-year="${escapeHtml(y.year)}">
-                            <span>${escapeHtml(y.year)}</span>
-                            <span class="archive-year-pill__count">${y.count}</span>
-                        </button>`
+                        (y) => `<option value="${escapeHtml(y.year)}" ${selectedYear === y.year ? 'selected' : ''}>${escapeHtml(y.year)}</option>`
                     ),
                 ].join('');
             };
 
-            const renderMonthButtonsHtml = () => {
-                if (selectedYear === 'all') {
-                    return [
-                        `<button type="button" class="archive-month-tab ${selectedMonth === 'all' ? 'is-active' : ''}" data-year="all" data-month="all">
-                            <span>All Months</span>
-                            <span class="archive-year-pill__count">${data.total_completed}</span>
-                        </button>`,
-                        ...months.map(
-                            (m) => `
-                            <button type="button" class="archive-month-tab ${selectedYear === m.year && selectedMonth === m.month_num ? 'is-active' : ''}" data-year="${escapeHtml(m.year)}" data-month="${escapeHtml(m.month_num)}">
-                                <span>${escapeHtml(m.label)}</span>
-                                <span class="archive-year-pill__count">${m.count}</span>
-                            </button>`
-                        ),
-                    ].join('');
-                }
-
-                const yearObj = years.find((y) => y.year === selectedYear);
-                const scopedMonths = months.filter((m) => m.year === selectedYear);
+            const renderMonthOptsHtml = () => {
                 return [
-                    `<button type="button" class="archive-month-tab ${selectedMonth === 'all' ? 'is-active' : ''}" data-year="${escapeHtml(selectedYear)}" data-month="all">
-                        <span>All of ${escapeHtml(selectedYear)}</span>
-                        <span class="archive-year-pill__count">${yearObj ? yearObj.count : 0}</span>
-                    </button>`,
-                    ...scopedMonths.map(
-                        (m) => `
-                        <button type="button" class="archive-month-tab ${selectedMonth === m.month_num ? 'is-active' : ''}" data-year="${escapeHtml(m.year)}" data-month="${escapeHtml(m.month_num)}">
-                            <span>${escapeHtml(m.month_name)}</span>
-                            <span class="archive-year-pill__count">${m.count}</span>
-                        </button>`
+                    `<option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Months</option>`,
+                    ...monthOptions.map(
+                        (m) => `<option value="${escapeHtml(m.month_num)}" ${selectedMonth === m.month_num ? 'selected' : ''}>${escapeHtml(m.label)}</option>`
                     ),
                 ].join('');
             };
 
-            // Ensure toolbar exists once so search typing keeps focus smoothly
             if (!shellEl.querySelector('#archive-results')) {
                 shellEl.innerHTML = `
-                    <div class="archive-tabs-bar" aria-label="Filter by completion year and month">
-                        <div class="archive-tabs-row">
-                            <span class="archive-tabs-row__label">Year</span>
-                            <div class="archive-year-pills" id="archive-year-pills">${renderYearPillsHtml()}</div>
-                        </div>
-                        <div class="archive-tabs-row">
-                            <span class="archive-tabs-row__label">Month</span>
-                            <div class="archive-month-tabs" id="archive-month-list">${renderMonthButtonsHtml()}</div>
-                        </div>
-                    </div>
-
                     <section class="board-panel">
-                        <div class="board-toolbar">
-                            <div class="board-toolbar__top">
-                                <div class="board-toolbar__title-wrap">
-                                    <h2 class="board-toolbar__title" id="archive-month-heading">Archive</h2>
-                                    <span class="count-pill" id="archive-count-pill">0</span>
-                                </div>
-                                <button type="button" id="clear-history-filters" class="btn btn--ghost btn--sm hidden">Clear Filters</button>
-                            </div>
-
-                            <div class="filters-bar filters-bar--history">
-                                <div class="search-box">
-                                    ${ICONS.search}
-                                    <input id="history-search-input" class="input" type="search" placeholder="Search completed tasks, sub-tasks, or notes..." value="${escapeHtml(hf.search)}" aria-label="Search completed tasks and sub-tasks">
-                                </div>
-                                <select id="history-priority-filter" class="select" aria-label="Filter completed tasks by priority">
-                                    <option value="">All Priorities</option>
-                                    ${PRIORITY_LEVELS.map(
-                                        (level) => `<option value="${level}" ${hf.priority === level ? 'selected' : ''}>${level}</option>`
-                                    ).join('')}
-                                </select>
-                                <select id="history-category-filter" class="select" aria-label="Filter completed tasks by category">${catOptions}</select>
-                                <select id="history-sort-select" class="select" aria-label="Sort completed tasks">
-                                    <option value="completed_at" ${hf.sort === 'completed_at' ? 'selected' : ''}>Sort: Completion Date</option>
-                                    <option value="start_date" ${hf.sort === 'start_date' ? 'selected' : ''}>Sort: Start Date</option>
-                                    <option value="priority" ${hf.sort === 'priority' ? 'selected' : ''}>Sort: Priority</option>
-                                    <option value="title" ${hf.sort === 'title' ? 'selected' : ''}>Sort: Alphabetical</option>
-                                </select>
-                            </div>
+                        <div class="board-toolbar archive-filter-bar" aria-label="Filter completed tasks">
+                            <select id="history-year-filter" class="select" aria-label="Filter by year">${renderYearOptsHtml()}</select>
+                            <select id="history-month-filter" class="select" aria-label="Filter by month">${renderMonthOptsHtml()}</select>
                         </div>
 
                         <div id="archive-results"></div>
                     </section>
                 `;
 
-                const wireTabsNav = () => {
-                    shellEl.querySelectorAll('#archive-year-pills .archive-year-pill').forEach((btn) => {
-                        btn.addEventListener('click', () => {
-                            hf.year = btn.getAttribute('data-year');
-                            hf.month = 'all';
-                            loadArchive();
-                        });
-                    });
-                    shellEl.querySelectorAll('#archive-month-list .archive-month-tab').forEach((btn) => {
-                        btn.addEventListener('click', () => {
-                            hf.year = btn.getAttribute('data-year');
-                            hf.month = btn.getAttribute('data-month');
-                            loadArchive();
-                        });
-                    });
-                };
-                wireTabsNav();
-                shellEl._wireArchiveSidebar = wireTabsNav;
+                const yearEl = shellEl.querySelector('#history-year-filter');
+                const monthEl = shellEl.querySelector('#history-month-filter');
 
-                const searchEl = shellEl.querySelector('#history-search-input');
-                const prioEl = shellEl.querySelector('#history-priority-filter');
-                const catEl = shellEl.querySelector('#history-category-filter');
-                const sortEl = shellEl.querySelector('#history-sort-select');
-                const clearBtn = shellEl.querySelector('#clear-history-filters');
-
-                searchEl?.addEventListener(
-                    'input',
-                    debounce(() => {
-                        hf.search = searchEl.value.trim();
-                        loadArchive();
-                    }, 220)
-                );
-                prioEl?.addEventListener('change', () => {
-                    hf.priority = prioEl.value;
+                yearEl?.addEventListener('change', () => {
+                    hf.year = yearEl.value;
+                    hf.month = 'all';
                     loadArchive();
                 });
-                catEl?.addEventListener('change', () => {
-                    hf.category = catEl.value;
-                    loadArchive();
-                });
-                sortEl?.addEventListener('change', () => {
-                    hf.sort = sortEl.value;
-                    hf.dir = hf.sort === 'completed_at' ? 'desc' : 'asc';
-                    loadArchive();
-                });
-                clearBtn?.addEventListener('click', () => {
-                    hf.search = '';
-                    hf.priority = '';
-                    hf.category = '';
-                    if (searchEl) searchEl.value = '';
-                    if (prioEl) prioEl.value = '';
-                    if (catEl) catEl.value = '';
+                monthEl?.addEventListener('change', () => {
+                    hf.month = monthEl.value;
                     loadArchive();
                 });
             } else {
-                const yearPillsEl = shellEl.querySelector('#archive-year-pills');
-                if (yearPillsEl) yearPillsEl.innerHTML = renderYearPillsHtml();
-                const monthListEl = shellEl.querySelector('#archive-month-list');
-                if (monthListEl) monthListEl.innerHTML = renderMonthButtonsHtml();
-                shellEl._wireArchiveSidebar?.();
+                const yearEl = shellEl.querySelector('#history-year-filter');
+                if (yearEl) yearEl.innerHTML = renderYearOptsHtml();
+                const monthEl = shellEl.querySelector('#history-month-filter');
+                if (monthEl) monthEl.innerHTML = renderMonthOptsHtml();
             }
-
-            // Update header & clear filter button
-            const selectedMonthOpt = monthOptions.find((m) => m.month_num === selectedMonth);
-            const headingEl = shellEl.querySelector('#archive-month-heading');
-            if (headingEl) {
-                if (selectedYear === 'all' && selectedMonth === 'all') {
-                    headingEl.textContent = 'All Completed History';
-                } else if (selectedYear !== 'all' && selectedMonth === 'all') {
-                    headingEl.textContent = `All Completed in ${selectedYear}`;
-                } else if (selectedYear === 'all' && selectedMonth !== 'all') {
-                    headingEl.textContent = `${selectedMonthOpt?.label || selectedMonth} (All Years)`;
-                } else {
-                    headingEl.textContent = `${selectedMonthOpt?.label || selectedMonth} ${selectedYear}`;
-                }
-            }
-            const pillEl = shellEl.querySelector('#archive-count-pill');
-            if (pillEl) {
-                pillEl.textContent = `${tasks.length} ${tasks.length === 1 ? 'item' : 'items'}`;
-            }
-            const hasFilter = Boolean(hf.search || hf.priority || hf.category);
-            shellEl.querySelector('#clear-history-filters')?.classList.toggle('hidden', !hasFilter);
 
             // Render completed tasks table & mobile cards
             const resultsEl = shellEl.querySelector('#archive-results');
@@ -1214,7 +1073,7 @@ export async function renderHistoryView(mainEl, state, handlers) {
                 resultsEl.innerHTML = `
                     <div class="empty-state">
                         <h3 class="empty-state__title">No matching completed tasks</h3>
-                        <p class="empty-state__desc">Try clearing or adjusting the year, month, or filter criteria.</p>
+                        <p class="empty-state__desc">Try selecting a different year or month.</p>
                     </div>
                 `;
                 return;

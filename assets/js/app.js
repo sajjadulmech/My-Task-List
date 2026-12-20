@@ -48,13 +48,8 @@ const state = {
         dir: 'asc',
     },
     historyFilters: {
-        year: '',
-        month: '',
-        search: '',
-        priority: '',
-        category: '',
-        sort: 'completed_at',
-        dir: 'desc',
+        year: 'all',
+        month: 'all',
     },
 };
 

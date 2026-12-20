@@ -2193,6 +2193,25 @@ input[type="file"].input {
    Completed History / Monthly Archive Layout
    ========================================================================== */
 
+.archive-filter-bar {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.archive-filter-bar .select {
+    width: auto;
+    min-width: 150px;
+}
+
+@media (max-width: 520px) {
+    .archive-filter-bar .select {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
 .archive-tabs-bar {
     display: flex;
     flex-direction: column;
