@@ -202,7 +202,16 @@ export function subtaskPanelHtml(
                                     <form class="subtask-edit-form" data-subtask-edit-form="${s.id}">
                                         <div class="subtask-edit-form__row">
                                             <input type="text" class="input" name="title" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." aria-label="Sub-task title" required>
-                                            <input type="date" class="input subtask-edit-form__date" name="due_date" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task due date">
+                                        </div>
+                                        <div class="subtask-edit-form__dates">
+                                            <label class="subtask-date-field">
+                                                <span class="subtask-date-field__label">Start</span>
+                                                <input type="date" class="input subtask-edit-form__date" name="start_date" value="${escapeHtml(s.start_date || '')}" aria-label="Sub-task start date">
+                                            </label>
+                                            <label class="subtask-date-field">
+                                                <span class="subtask-date-field__label">Due</span>
+                                                <input type="date" class="input subtask-edit-form__date" name="due_date" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task due date">
+                                            </label>
                                         </div>
                                         <div class="subtask-edit-form__row">
                                             <input type="text" class="input" name="note" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Current update / note..." aria-label="Sub-task note (optional)">
@@ -226,9 +235,10 @@ export function subtaskPanelHtml(
                                         <span class="subtask-item__body">
                                             <span class="subtask-item__title">${escapeHtml(s.title)}</span>
                                             ${
-                                                s.due_date_formatted
+                                                s.start_date_formatted || s.due_date_formatted
                                                     ? `<span class="subtask-item__meta">
-                                                        <span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(s.due_date_formatted)}</span>
+                                                        ${s.start_date_formatted ? `<span class="due-pill">Start ${escapeHtml(s.start_date_formatted)}</span>` : ''}
+                                                        ${s.due_date_formatted ? `<span class="due-pill ${overdue ? 'due-pill--overdue' : ''}">Due ${escapeHtml(s.due_date_formatted)}</span>` : ''}
                                                        </span>`
                                                     : ''
                                             }
@@ -277,12 +287,19 @@ export function subtaskPanelHtml(
             <form class="subtask-quick-add" data-subtask-add-form="${task.id}">
                 <div class="subtask-quick-add__main">
                     <input type="text" class="input subtask-quick-add__title" name="title" maxlength="255" placeholder="Add a sub-task under this task..." aria-label="New sub-task title" required>
-                    <button type="button" class="btn btn--ghost btn--xs" data-subtask-opts-toggle aria-expanded="false" title="Add optional due date or note">+ Details</button>
+                    <button type="button" class="btn btn--ghost btn--xs" data-subtask-opts-toggle aria-expanded="false" title="Add optional start date, due date, or note">+ Details</button>
                     <button type="submit" class="btn btn--primary btn--xs">${ICONS.plus}<span>Add</span></button>
                 </div>
                 <div class="subtask-quick-add__extras hidden">
-                    <input type="date" class="input" name="due_date" aria-label="Sub-task due date (optional)">
-                    <input type="text" class="input" name="note" maxlength="1000" placeholder="Optional short note..." aria-label="Sub-task note (optional)">
+                    <label class="subtask-date-field">
+                        <span class="subtask-date-field__label">Start</span>
+                        <input type="date" class="input" name="start_date" aria-label="Sub-task start date (optional)" title="Defaults to today if left blank">
+                    </label>
+                    <label class="subtask-date-field">
+                        <span class="subtask-date-field__label">Due</span>
+                        <input type="date" class="input" name="due_date" aria-label="Sub-task due date (optional)">
+                    </label>
+                    <input type="text" class="input subtask-quick-add__note" name="note" maxlength="1000" placeholder="Optional short note..." aria-label="Sub-task note (optional)">
                 </div>
             </form>
         `;

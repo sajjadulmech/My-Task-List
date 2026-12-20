@@ -57,6 +57,7 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, updati
             e.preventDefault();
             const taskId = Number(form.getAttribute('data-subtask-add-form'));
             const titleEl = form.querySelector('input[name="title"]');
+            const startEl = form.querySelector('input[name="start_date"]');
             const dueEl = form.querySelector('input[name="due_date"]');
             const noteEl = form.querySelector('input[name="note"]');
             const submitBtn = form.querySelector('button[type="submit"]');
@@ -72,6 +73,7 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, updati
                     body: {
                         task_id: taskId,
                         title,
+                        start_date: startEl?.value || '',
                         due_date: dueEl?.value || '',
                         note: noteEl?.value || '',
                     },
@@ -178,6 +180,7 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, updati
             const panel = form.closest('[data-subtask-panel]');
             const taskId = panel?.getAttribute('data-subtask-panel');
             const titleEl = form.querySelector('input[name="title"]');
+            const startEl = form.querySelector('input[name="start_date"]');
             const dueEl = form.querySelector('input[name="due_date"]');
             const noteEl = form.querySelector('input[name="note"]');
             const submitBtn = form.querySelector('button[type="submit"]');
@@ -193,6 +196,7 @@ export function wireSubtaskPanelEvents(container, { editingSubtaskByTask, updati
                     body: {
                         id: subId,
                         title,
+                        start_date: startEl?.value || '',
                         due_date: dueEl?.value || '',
                         note: noteEl?.value || '',
                     },
@@ -619,8 +623,17 @@ export function openTaskFormModal({
                             <div class="subtask-builder__top">
                                 <input type="checkbox" class="subtask-check" data-draft-done="${idx}" ${s.done ? 'checked' : ''} aria-label="Sub-task ${idx + 1} completed">
                                 <input type="text" class="input subtask-builder__title" data-draft-title="${idx}" maxlength="255" value="${escapeHtml(s.title)}" placeholder="Sub-task title..." aria-label="Sub-task ${idx + 1} title">
-                                <input type="date" class="input subtask-builder__date" data-draft-due="${idx}" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task ${idx + 1} due date">
                                 <button type="button" class="icon-btn icon-btn--danger" data-draft-remove="${idx}" title="Remove sub-task" aria-label="Remove sub-task ${idx + 1}">${ICONS.trash}</button>
+                            </div>
+                            <div class="subtask-builder__dates">
+                                <label class="subtask-date-field">
+                                    <span class="subtask-date-field__label">Start</span>
+                                    <input type="date" class="input subtask-builder__date" data-draft-start="${idx}" value="${escapeHtml(s.start_date || '')}" aria-label="Sub-task ${idx + 1} start date" title="Defaults to today if left blank">
+                                </label>
+                                <label class="subtask-date-field">
+                                    <span class="subtask-date-field__label">Due</span>
+                                    <input type="date" class="input subtask-builder__date" data-draft-due="${idx}" value="${escapeHtml(s.due_date || '')}" aria-label="Sub-task ${idx + 1} due date">
+                                </label>
                             </div>
                             <input type="text" class="input subtask-builder__note" data-draft-note="${idx}" maxlength="1000" value="${escapeHtml(s.note || '')}" placeholder="Optional short note..." aria-label="Sub-task ${idx + 1} note">
                         </div>
@@ -644,6 +657,12 @@ export function openTaskFormModal({
                             e.preventDefault();
                             root.querySelector('#tf-add-subtask-btn')?.click();
                         }
+                    });
+                });
+                builderEl.querySelectorAll('[data-draft-start]').forEach((el) => {
+                    el.addEventListener('change', () => {
+                        const i = Number(el.getAttribute('data-draft-start'));
+                        if (subtaskDrafts[i]) subtaskDrafts[i].start_date = el.value;
                     });
                 });
                 builderEl.querySelectorAll('[data-draft-due]').forEach((el) => {
@@ -833,9 +852,15 @@ export function openQuickSubtaskModal({ task, onAdded }) {
                     <label class="field__label" for="qs-title">Sub-task Title<span class="field__required">*</span></label>
                     <input class="input" id="qs-title" name="title" type="text" maxlength="255" placeholder="e.g. Finalize fixture drawing..." required>
                 </div>
-                <div class="field">
-                    <label class="field__label" for="qs-due">Due Date (Optional)</label>
-                    <input class="input" id="qs-due" name="due_date" type="date">
+                <div class="field field--row">
+                    <div class="field">
+                        <label class="field__label" for="qs-start">Start Date (Optional)</label>
+                        <input class="input" id="qs-start" name="start_date" type="date" title="Defaults to today if left blank">
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="qs-due">Due Date (Optional)</label>
+                        <input class="input" id="qs-due" name="due_date" type="date">
+                    </div>
                 </div>
                 <div class="field">
                     <label class="field__label" for="qs-note">Short Note (Optional)</label>
@@ -854,6 +879,7 @@ export function openQuickSubtaskModal({ task, onAdded }) {
         onMount: (root, close) => {
             const titleEl = root.querySelector('#qs-title');
             titleEl?.focus();
+            const startEl = root.querySelector('#qs-start');
             const dueEl = root.querySelector('#qs-due');
             const noteEl = root.querySelector('#qs-note');
             const errBox = root.querySelector('#qs-error');
@@ -879,6 +905,7 @@ export function openQuickSubtaskModal({ task, onAdded }) {
                         body: {
                             task_id: task.id,
                             title,
+                            start_date: startEl?.value || '',
                             due_date: dueEl?.value || '',
                             note: noteEl?.value || '',
                         },
