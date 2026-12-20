@@ -230,7 +230,6 @@ function mountActiveTaskBoard(
     state,
     {
         title = 'Active Tasks',
-        showQuickPills = false,
         filterState = state.activeFilters,
         fixedStatus = '',
         excludeOnHold = false,
@@ -313,19 +312,6 @@ function mountActiveTaskBoard(
                         Clear
                     </button>
                 </div>
-
-                ${
-                    showQuickPills
-                        ? `<div class="quick-filter-pills" id="quick-filter-pills">
-                            <button type="button" class="btn btn--xs ${!f.priority && !f.status ? 'btn--primary' : 'btn--secondary'}" data-qfilter="all">All Active</button>
-                            <button type="button" class="btn btn--xs ${f.priority === 'Highest' && !f.status ? 'btn--primary' : 'btn--secondary'}" data-qfilter="highest">Highest</button>
-                            <button type="button" class="btn btn--xs ${f.priority === 'High' && !f.status ? 'btn--primary' : 'btn--secondary'}" data-qfilter="high">High</button>
-                            <button type="button" class="btn btn--xs ${f.status === 'In Progress' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="in_progress">In Progress</button>
-                            <button type="button" class="btn btn--xs ${f.status === 'Not Started' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="not_started">Not Started</button>
-                            ${excludeOnHold ? '' : `<button type="button" class="btn btn--xs ${f.status === 'On Hold' ? 'btn--primary' : 'btn--secondary'}" data-qfilter="on_hold">On Hold</button>`}
-                           </div>`
-                        : ''
-                }
             </div>
 
             <div id="active-board-results">
@@ -695,17 +681,6 @@ function mountActiveTaskBoard(
             sortDirBtn.title = `Sort direction: ${dirLabel} (click to toggle)`;
             sortDirBtn.setAttribute('aria-label', `Sort direction: ${dirLabel}. Click to toggle.`);
         }
-        container.querySelectorAll('[data-qfilter]').forEach((b) => {
-            const key = b.getAttribute('data-qfilter');
-            const isMatch =
-                (key === 'all' && !f.priority && !f.status) ||
-                (key === 'highest' && f.priority === 'Highest' && !f.status) ||
-                (key === 'high' && f.priority === 'High' && !f.status) ||
-                (key === 'in_progress' && f.status === 'In Progress') ||
-                (key === 'not_started' && f.status === 'Not Started') ||
-                (key === 'on_hold' && f.status === 'On Hold');
-            b.className = `btn btn--xs ${isMatch ? 'btn--primary' : 'btn--secondary'}`;
-        });
     };
 
     searchInput?.addEventListener(
@@ -749,21 +724,6 @@ function mountActiveTaskBoard(
         f.category = '';
         syncFilterInputs();
         loadTasks();
-    });
-
-    container.querySelectorAll('[data-qfilter]').forEach((pill) => {
-        pill.addEventListener('click', () => {
-            const key = pill.getAttribute('data-qfilter');
-            f.priority = '';
-            f.status = '';
-            if (key === 'highest') f.priority = 'Highest';
-            else if (key === 'high') f.priority = 'High';
-            else if (key === 'in_progress') f.status = 'In Progress';
-            else if (key === 'not_started') f.status = 'Not Started';
-            else if (key === 'on_hold') f.status = 'On Hold';
-            syncFilterInputs();
-            loadTasks();
-        });
     });
 
     syncFilterInputs();
@@ -833,7 +793,6 @@ export function renderDashboardView(mainEl, state, handlers) {
     const mountEl = mainEl.querySelector('#dashboard-board-mount');
     const board = mountActiveTaskBoard(mountEl, state, {
         title: 'Active Task Board',
-        showQuickPills: false,
         excludeOnHold: true,
         onRefreshAll: handlers.refreshAll,
     });
@@ -893,7 +852,6 @@ export function renderActiveTasksView(mainEl, state, handlers) {
     const mountEl = mainEl.querySelector('#active-board-mount');
     return mountActiveTaskBoard(mountEl, state, {
         title: 'All Ongoing Tasks',
-        showQuickPills: true,
         excludeOnHold: true,
         onRefreshAll: handlers.refreshAll,
     });
@@ -939,7 +897,6 @@ export function renderOnHoldTasksView(mainEl, state, handlers) {
     const mountEl = mainEl.querySelector('#on-hold-board-mount');
     return mountActiveTaskBoard(mountEl, state, {
         title: 'Paused & Waiting Tasks',
-        showQuickPills: false,
         filterState: state.onHoldFilters,
         fixedStatus: 'On Hold',
         defaultCreateStatus: 'On Hold',

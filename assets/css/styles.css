@@ -1051,13 +1051,6 @@ input[type="file"].input {
     white-space: nowrap;
 }
 
-.quick-filter-pills {
-    flex: 0 0 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
 .filters-bar--4 {
     grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr));
 }
